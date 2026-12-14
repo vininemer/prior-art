@@ -1,22 +1,23 @@
 {
-  "name": "prior-art",
-  "version": "0.4.0",
-  "description": "Prior-art research before building: how existing systems solve X, read for real, with mechanical checks for stopping, full reads, source independence and citations.",
+  "name": "state-of-the-art",
+  "version": "0.5.0",
+  "description": "Your own agent toolkit on T3 Code, for Claude Code, Codex and Antigravity. Today it ships the research skill: how existing systems solve X, read for real, with mechanical checks for stopping, full reads, source independence and citations.",
   "author": {
     "name": "vininemer",
     "url": "https://github.com/vininemer"
   },
-  "homepage": "https://github.com/vininemer/prior-art",
-  "repository": "https://github.com/vininemer/prior-art",
+  "homepage": "https://github.com/vininemer/state-of-the-art",
+  "repository": "https://github.com/vininemer/state-of-the-art",
   "keywords": [
     "research",
     "prior-art",
-    "build-vs-buy"
+    "build-vs-buy",
+    "t3-code"
   ],
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",
   "interface": {
-    "displayName": "Prior Art",
+    "displayName": "State of the Art",
     "shortDescription": "Research how existing systems solve X before building",
     "developerName": "vininemer",
     "category": "Productivity",
@@ -28,5 +29,6 @@
       "How do existing systems solve this? Don't reinvent the wheel.",
       "Is it worth switching from the tool I use to an alternative?"
     ]
-  }
+  },
+  "license": "MIT"
 }

@@ -1,90 +1,119 @@
-# prior-art
+# State of the Art
 
-Skill para agentes de código (Claude Code, Codex, Cursor e outros que leem `SKILL.md`) pesquisarem **como sistemas existentes já resolvem um problema** antes de construir: "quero algo que faça X, veja como os outros fazem para não reinventarmos a roda".
+[Português](README.pt-BR.md)
 
-A saída é uma decisão: **adotar**, **estender** ou **construir**. Vem com as alternativas, os riscos e o que ficou sem verificação. Cada afirmação aponta para uma fonte que foi lida por inteiro.
+My own set of skills, rules and hooks for coding agents (Claude Code, Codex and Antigravity), with [T3 Code](https://github.com/pingdotgg/t3code) as the base that runs them. It takes the best parts of the tools I used before and puts them in one place.
 
-## Por que existe
+**Formerly `prior-art`.** The research skill that was this whole repository is now the first piece of State of the Art. See [Moving from prior-art](#moving-from-prior-art).
 
-Em dezembro de 2026 lemos o código de mais de uma dúzia de frameworks populares de agentes (Superpowers, gstack, pstack, compound engineering, ECC, deer-flow e outros) e revisamos estudos sobre pesquisa feita por agentes. Três achados guiaram o desenho:
+## What ships today
 
-- **Agentes param cedo e respondem pelo snippet da busca.** Dados os mesmos resultados, modelos respondem sem abrir nenhuma página em 2,6% a 76% dos casos, com mais respostas desatualizadas e citações infiéis ([Retrieved but Not Read](https://arxiv.org/html/2610.21731)). Pedir "pesquise mais" quase não muda isso.
-- **Citação não é prova.** Mesmo em modos de "deep research", só 40% a 80% das citações sustentam o que foi afirmado ([DeepTRACE](https://arxiv.org/html/2509.04499)). Agentes também contam cópias de uma mesma matéria como fontes independentes.
-- **Regra em prompt é sugestão.** Quase todos os frameworks só pedem rigor no texto. Os poucos que verificam algo fazem isso em código. Deixar o próprio modelo decidir quando parar dá errado: ou para cedo, ou entra em loop ([2605.07042](https://arxiv.org/html/2605.07042v1)).
-
-Por isso o rigor fica em `scripts/pa.py`, e não no prompt.
-
-## O que o `pa.py` faz
-
-| Comando | O que garante |
+| Piece | Status |
 |---|---|
-| `start "<tema>" [--mode deep]` | Cria a pasta de trabalho da pesquisa **fora do projeto** (em `~/.prior-art/runs/`) e marca a pesquisa como ativa. Com `--root <projeto>`, grava em `<projeto>/research/` |
-| `round <urls...> --lane <frente> --found "<nomes>"` | Decide **continuar ou parar**. Só para quando as 5 frentes (bibliotecas, open source, produtos, como construir, discussões) já foram buscadas e 2 rodadas seguidas não trouxeram nenhuma solução nova, ou quando acaba o orçamento de rodadas. Quem decide é a regra, não o modelo |
-| `search "<busca>" --lane <frente>` | Busca no Exa só onde a frente faz sentido: GitHub e registros de pacotes para bibliotecas e open source; Hacker News, Reddit, Lobsters e issues do GitHub para discussões. Descarta resultados que quase não têm as palavras da busca, threads de vagas e páginas de commit. Mostra estrelas, último push e licença de cada repositório, e pontos e respostas das threads do Hacker News. A próxima `round` registra tudo, e todo repositório achado entra como candidato |
-| `variants <nome> --repo <repo> --host "<lugar>"` | Acha as versões de uma ferramenta que você citou: repositórios no GitHub que falam dela (primeiro os que também citam o lugar onde você quer usá-la) e forks do repositório original que mudaram depois do fork. Serve para pedidos como "o X, mas para o Y" |
-| `similar <url>` | Acha projetos parecidos com um candidato já encontrado, mesmo os que usam outras palavras (`findSimilar` do Exa) |
-| `read <url>` | Baixa a página inteira pelo Exa, salva e registra como fonte |
-| `source <url> --file <texto>` | Registra a fonte lida. Abaixo de 1.500 caracteres, conta como snippet e não como leitura completa. Agrupa a mesma URL canônica e textos quase iguais como **uma** fonte |
-| `check` | Confere se cada item de *Findings* tem `[S<n>]` ou `[inference]`, se toda citação existe e foi lida por inteiro, se cada trecho entre aspas está na página citada e se "consenso" tem pelo menos 2 fontes independentes. Números que não aparecem na fonte viram aviso |
-| `gate` / `finish` | Confere entregas, mínimos de leitura e fontes independentes, as 5 frentes de busca, se toda solução encontrada aparece em `candidates.md` (mesmo que descartada) e as seções de contra-evidência e decisão |
-| `stats` | Métricas da pesquisa, usadas nas avaliações |
-| `hook` | Hook de Stop do Claude Code. Fica em silêncio se não houver pesquisa ativa. Se houver, bloqueia o "pronto" até o gate passar, no máximo 3 vezes, e depois manda o agente declarar a pesquisa **incompleta** |
+| **research**: how existing systems solve a problem, before building | ready |
+| plan, orchestrate, review, style, loop, learn | planned, each one starting from an existing open-source tool |
 
-Só usa a biblioteca padrão do Python 3.9+. Só `search`, `similar`, `variants` e `read` acessam a rede: o Exa, a API do GitHub (pelo `gh` quando instalado) e a API pública do Hacker News. A chave do Exa vem da variável `EXA_API_KEY` e nunca é gravada pelo script.
+The plan, the decisions behind it and how each piece will be accepted are in [`docs/acceptance-criteria.md`](docs/acceptance-criteria.md). The study that led to them is in [`docs/study/`](docs/study/).
 
-## Modos
+## Research
 
-- **Rápido** (padrão, minutos): até 8 rodadas de busca, 5 leituras completas, 4 grupos de fontes independentes.
-- **Profundo** (só quando você pede): até 25 rodadas, 12 leituras e 8 grupos. Inclui uma pausa para você escolher entre as direções, leitura do código dos finalistas e verificação por um agente sem o contexto da conversa. Ver `skills/prior-art/references/deep-mode.md`.
+A skill for researching **how existing systems already solve a problem** before building: "I want something that does X; see how others do it so we don't reinvent the wheel".
 
-## Instalar
+The output is a decision: **adopt**, **extend** or **build**. It comes with the alternatives, the risks and what was left unchecked. Every claim points to a source that was read in full.
+
+### Why it exists
+
+In December 2026 we read the code of more than a dozen popular agent frameworks (Superpowers, gstack, pstack, compound engineering, ECC, deer-flow and others) and reviewed studies on research done by agents. Three findings shaped the design:
+
+- **Agents stop early and answer from the search snippet.** Given the same results, models answer without opening any page in 2.6% to 76% of cases, with more outdated answers and unfaithful citations ([Retrieved but Not Read](https://arxiv.org/html/2610.21731)). Asking them to "research more" barely changes this.
+- **A citation is not proof.** Even in "deep research" modes, only 40% to 80% of citations support what was claimed ([DeepTRACE](https://arxiv.org/html/2509.04499)). Agents also count copies of the same story as independent sources.
+- **A rule in a prompt is a suggestion.** Almost every framework asks for rigor only in text. The few that check anything do it in code. Letting the model decide when to stop goes wrong: it either stops early or loops ([2605.07042](https://arxiv.org/html/2605.07042v1)).
+
+So the rigor lives in `scripts/pa.py`, not in the prompt.
+
+### What `pa.py` does
+
+| Command | What it guarantees |
+|---|---|
+| `start "<topic>" [--mode deep]` | Creates the research working folder **outside the project** (in `~/.state-of-the-art/runs/`) and marks the run as active. With `--root <project>`, it writes to `<project>/research/` |
+| `round <urls...> --lane <lane> --found "<names>"` | Decides **continue or stop**. It stops only when all 5 lanes (libraries, open source, products, how to build, discussions) were searched and 2 rounds in a row brought no new solution, or when the round budget runs out. The rule decides, not the model |
+| `search "<query>" --lane <lane>` | Searches Exa only where the lane makes sense: GitHub and package registries for libraries and open source; Hacker News, Reddit, Lobsters and GitHub issues for discussions. Drops results that barely contain the query words, job threads and commit pages. Shows stars, last push and license for each repository, and points and replies for Hacker News threads. The next `round` records everything, and every repository found becomes a candidate |
+| `variants <name> --repo <repo> --host "<place>"` | Finds the versions of a tool you named: GitHub repositories that talk about it (first those that also name the place where you want to use it) and forks of the original repository that changed after the fork. For requests like "X, but for Y" |
+| `similar <url>` | Finds projects similar to a candidate already found, even those that use other words (Exa `findSimilar`) |
+| `read <url>` | Downloads the whole page through Exa, saves it and records it as a source |
+| `source <url> --file <text>` | Records a source that was read. Under 1,500 characters it counts as a snippet, not a full read. Groups the same canonical URL and near-identical texts as **one** source |
+| `check` | Checks that each *Findings* item has `[S<n>]` or `[inference]`, that every citation exists and was read in full, that each quoted passage is on the cited page and that "consensus" has at least 2 independent sources. Numbers that don't appear in the source become a warning |
+| `gate` / `finish` | Checks deliverables, minimum reads and independent sources, the 5 search lanes, that every solution found appears in `candidates.md` (even if discarded) and the counter-evidence and decision sections |
+| `stats` | Run metrics, used in the evals |
+| `hook` | Stop hook. Silent when no run is active. When one is, it blocks "done" until the gate passes, at most 3 times, then tells the agent to declare the research **incomplete** |
+
+It uses only the Python 3.9+ standard library. Only `search`, `similar`, `variants` and `read` touch the network: Exa, the GitHub API (through `gh` when installed) and the public Hacker News API. The Exa key comes from the `EXA_API_KEY` variable and the script never writes it down.
+
+### Modes
+
+- **Fast** (default, minutes): up to 8 search rounds, 5 full reads, 4 groups of independent sources.
+- **Deep** (only when you ask): up to 25 rounds, 12 reads and 8 groups. Includes a pause for you to choose between directions, reading the finalists' code and a check by an agent without the conversation's context. See `skills/research/references/deep-mode.md`.
+
+## Install
 
 **Claude Code**
 ```
-/plugin marketplace add vininemer/prior-art
-/plugin install prior-art@prior-art
+/plugin marketplace add vininemer/state-of-the-art
+/plugin install state-of-the-art@state-of-the-art
 ```
 
 **Codex**
 ```
-codex plugin marketplace add https://github.com/vininemer/prior-art.git
-codex plugin add prior-art@prior-art
+codex plugin marketplace add https://github.com/vininemer/state-of-the-art.git
+codex plugin add state-of-the-art@state-of-the-art
 ```
-Na primeira sessão, o Codex pede para você aprovar o hook de Stop do plugin.
+On the first session, Codex asks you to approve the plugin's Stop hook.
 
-**Antigravity** (`agy`): ele instala a partir de uma pasta local, então clone o repositório primeiro.
+**Antigravity** (`agy`): it installs from a local folder, so clone the repository first.
 ```
-git clone https://github.com/vininemer/prior-art.git
-agy plugin install ./prior-art
+git clone https://github.com/vininemer/state-of-the-art.git
+agy plugin install ./state-of-the-art
 ```
-Para atualizar: `git pull` e rode o `agy plugin install` de novo.
+To update: `git pull` and run `agy plugin install` again.
 
-**Outros agentes:** copie `skills/prior-art/` para a pasta de skills do agente (por exemplo `~/.agents/skills/`). Sem hook, quem cobra o fechamento é o `pa.py finish` descrito na skill.
+**Other agents:** copy `skills/research/` into the agent's skills folder (for example `~/.agents/skills/`). Without the hook, `pa.py finish` as described in the skill is what holds the agent to the finish line.
 
-Cada ferramenta tem seu próprio manifesto e seu próprio formato de hook, e o `pa.py hook` reconhece qual delas está chamando:
+Each tool has its own manifest and its own hook format, and `pa.py hook` recognizes which one is calling:
 
-| Ferramenta | Manifesto | Hook de Stop | Shell no Windows | Para manter o agente trabalhando |
+| Tool | Manifest | Stop hook | Shell on Windows | To keep the agent working |
 |---|---|---|---|---|
 | Claude Code | `.claude-plugin/plugin.json` | `hooks/hooks.json` → `command` | Git Bash | `{"decision":"block"}` |
 | Codex | `.codex-plugin/plugin.json` | `hooks/hooks.json` → `commandWindows` | cmd | `{"decision":"block"}` |
-| Antigravity | `.antigravity-plugin/plugin.json` | `hooks.json` na raiz | cmd | `{"decision":"continue"}` |
+| Antigravity | `.antigravity-plugin/plugin.json` | `hooks.json` at the root | cmd | `{"decision":"continue"}` |
 
-**Requisitos:** Python 3 no PATH, como `python3` ou `python`, e uma chave do Exa na variável `EXA_API_KEY` (crie em https://dashboard.exa.ai/api-keys; o plano grátis dá US$ 10 por mês, umas 80 pesquisas). No Windows, salvar a variável no usuário basta, mesmo sem reiniciar o terminal. O `gh` logado é opcional e evita o limite de 60 consultas por hora da API do GitHub. Sem chave, o `search` avisa e o agente usa as próprias ferramentas de busca.
+**Requirements:** Python 3 on the PATH, as `python3` or `python`, and an Exa key in the `EXA_API_KEY` variable (create one at https://dashboard.exa.ai/api-keys; the free plan gives US$ 10 a month, about 80 research runs). On Windows, saving the variable for the user is enough, even without restarting the terminal. A logged-in `gh` is optional and avoids the GitHub API limit of 60 requests an hour. Without a key, `search` warns and the agent uses its own search tools.
 
-## Uso
+## Use
 
-Peça normalmente, por exemplo: "quero um sistema de notificações com retry; veja como outros fazem antes da gente construir". Ou chame `/prior-art:prior-art <tema>`. Para o modo profundo, diga "pesquisa profunda".
+Ask normally, for example: "I want a notification system with retries; see how others do it before we build". Or call `/state-of-the-art:research <topic>`. For deep mode, say "deep research".
 
-A resposta vem no chat. Os arquivos de trabalho (`brief.md`, `candidates.md`, `report.md`, `sources/` e `run.json`) ficam fora do projeto, em `~/.prior-art/runs/<projeto>/<slug>/` (ou na pasta da variável `PRIOR_ART_HOME`), para a pesquisa não deixar arquivos no seu repositório. Se quiser guardar a pesquisa no projeto, peça: o agente usa `--root .` e os arquivos vão para `research/<slug>/`.
+The answer comes in the chat. The working files (`brief.md`, `candidates.md`, `report.md`, `sources/` and `run.json`) stay outside the project, in `~/.state-of-the-art/runs/<project>/<slug>/` (or in the folder named by `STATE_OF_THE_ART_HOME`), so research leaves no files in your repository. To keep the research in the project, ask for it: the agent uses `--root .` and the files go to `research/<slug>/`.
 
-Quando o pedido cita uma ferramenta e um lugar ("algo como o pstack, mas dentro do T3"), a skill procura primeiro as versões dessa ferramenta para esse lugar (forks, ports, adaptações e o equivalente do próprio lugar) e só depois a categoria geral.
+When the request names a tool and a place ("something like pstack, but inside T3"), the skill first looks for versions of that tool for that place (forks, ports, adaptations and the place's own equivalent) and only then for the general category.
 
-## Avaliação
+The skill answers in the language you write in.
 
-Ver [`evals/`](evals/README.md). Nenhuma das ferramentas que estudamos provou ser melhor que o agente puro, então esta também precisa provar: as mesmas perguntas rodam com e sem a skill.
+## Moving from prior-art
 
-## Testes
+1. Uninstall the old plugin (`prior-art@prior-art`) and install `state-of-the-art` as above. GitHub redirects the old repository address.
+2. Move your old runs: `mv ~/.prior-art ~/.state-of-the-art` (or merge its `runs/` folder if the new one already exists). `PRIOR_ART_HOME` still works if you set it.
+3. The skill is now called `research`: `/state-of-the-art:research` instead of `/prior-art:prior-art`.
+
+## Evals
+
+See [`evals/`](evals/README.md). None of the tools we studied proved better than the bare agent, so this one has to prove it too: the same questions run with and without the skill.
+
+## Tests
 
 ```
 python -m unittest discover -s tests -v
 ```
+
+## License
+
+[MIT](LICENSE).

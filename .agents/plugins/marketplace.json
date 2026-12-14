@@ -1,11 +1,11 @@
 {
-  "name": "prior-art",
+  "name": "state-of-the-art",
   "interface": {
-    "displayName": "Prior Art"
+    "displayName": "State of the Art"
   },
   "plugins": [
     {
-      "name": "prior-art",
+      "name": "state-of-the-art",
       "source": {
         "source": "local",
         "path": "./"

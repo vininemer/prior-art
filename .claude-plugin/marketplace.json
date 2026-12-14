@@ -1,12 +1,14 @@
 {
-  "name": "prior-art",
-  "owner": { "name": "vininemer" },
-  "description": "Prior-art research for coding agents: how existing systems solve X, before building.",
+  "name": "state-of-the-art",
+  "owner": {
+    "name": "vininemer"
+  },
+  "description": "State of the Art: your own agent toolkit on T3 Code, for Claude Code, Codex and Antigravity.",
   "plugins": [
     {
-      "name": "prior-art",
+      "name": "state-of-the-art",
       "source": "./",
-      "description": "Prior-art research before building, fast by default, deep on request."
+      "description": "Research before building, fast by default, deep on request. More pieces to come."
     }
   ]
 }

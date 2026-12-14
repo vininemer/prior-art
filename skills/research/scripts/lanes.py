@@ -79,7 +79,7 @@ def _exa(path: str, body: dict) -> dict:
         raise LaneError("EXA_API_KEY is not set. Create a key at https://dashboard.exa.ai/api-keys "
                         "and save it as the EXA_API_KEY environment variable")
     req = urllib.request.Request(EXA_URL + path, data=json.dumps(body).encode("utf-8"), headers={
-        "x-api-key": key, "Content-Type": "application/json", "User-Agent": "prior-art-skill"})
+        "x-api-key": key, "Content-Type": "application/json", "User-Agent": "state-of-the-art-research"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310 - fixed https host
             return json.loads(r.read().decode("utf-8"))
@@ -162,7 +162,7 @@ def hn_item(url: str) -> str | None:
 
 
 def _get_json(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": "prior-art-skill", "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "state-of-the-art-research", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 - fixed https hosts below
         return json.loads(r.read().decode("utf-8"))
 

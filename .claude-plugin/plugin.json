@@ -1,9 +1,9 @@
 {
-  "name": "prior-art",
-  "version": "0.4.0",
-  "description": "Prior-art research before building: how existing systems solve X, read for real, with mechanical checks for stopping, full reads, source independence and citations.",
+  "name": "state-of-the-art",
+  "version": "0.5.0",
+  "description": "Your own agent toolkit on T3 Code, for Claude Code, Codex and Antigravity. Today it ships the research skill: how existing systems solve X, read for real, with mechanical checks for stopping, full reads, source independence and citations.",
   "author": {
     "name": "vininemer"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

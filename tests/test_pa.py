@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "prior-art" / "scripts" / "pa.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "research" / "scripts" / "pa.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import pa  # noqa: E402
 
@@ -446,7 +446,7 @@ class DefaultRoot(unittest.TestCase):
         base = Path(self.tmp.name)
         self.project, self.home = base / "project", base / "home"
         self.project.mkdir()
-        self.env = {**os.environ, "PRIOR_ART_HOME": str(self.home)}
+        self.env = {**os.environ, "STATE_OF_THE_ART_HOME": str(self.home)}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -462,6 +462,12 @@ class DefaultRoot(unittest.TestCase):
         self.assertEqual(list(self.project.iterdir()), [])
         self.assertTrue((run_dir / "run.json").exists())
         self.assertEqual(run_dir.parents[1], self.home / "runs")
+
+    def test_old_home_variable_still_works(self):
+        self.env = {k: v for k, v in self.env.items() if k != "STATE_OF_THE_ART_HOME"}
+        self.env["PRIOR_ART_HOME"] = str(self.home)
+        _, out = self.pa("start", "Outbox pattern")
+        self.assertEqual(Path(json.loads(out)["run_dir"]).parents[1], self.home / "runs")
 
     def test_hook_finds_the_run_outside_the_project(self):
         self.pa("start", "Outbox pattern")

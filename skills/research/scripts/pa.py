@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""prior-art: mechanical checks for an agent's "how do existing systems solve X" research.
+"""research (State of the Art): mechanical checks for an agent's "how do existing systems solve X" research.
 
 The skill (SKILL.md) tells the agent *what* to do. This script enforces the parts
 that prompt text alone does not reliably get followed: when to stop searching,
@@ -9,7 +9,7 @@ and whether every claim in the report points at something that was read.
 Stdlib only. Run with any Python 3.9+.
 
 Run files are working files, not deliverables: the answer goes in the chat. By default
-they live outside the project, in $PRIOR_ART_HOME (default ~/.prior-art) under
+they live outside the project, in $STATE_OF_THE_ART_HOME (default ~/.state-of-the-art) under
 runs/<project-key>/, so a research run never adds files to the user's repository.
 `--root <project dir>` keeps them in <project dir>/research/ instead, for when the user
 asks to save the research in the project.
@@ -82,7 +82,9 @@ def _out(obj) -> None:
 
 
 def _state_home() -> Path:
-    return Path(os.environ.get("PRIOR_ART_HOME") or Path.home() / ".prior-art")
+    # PRIOR_ART_HOME is the name this variable had before the project was renamed.
+    env = os.environ.get("STATE_OF_THE_ART_HOME") or os.environ.get("PRIOR_ART_HOME")
+    return Path(env) if env else Path.home() / ".state-of-the-art"
 
 
 def _default_root(project: Path) -> Path:
@@ -577,7 +579,7 @@ def cmd_stats(args) -> None:
 
 
 def cmd_hook(args) -> None:
-    """Stop hook for Claude Code, Codex and Antigravity. Silent unless a prior-art run is active.
+    """Stop hook for Claude Code, Codex and Antigravity. Silent unless a research run is active.
 
     Claude Code and Codex read {"decision": "block", "reason"} to keep the agent going and
     {"systemMessage"} as a note to the user. Antigravity reads {"decision": "continue",
@@ -592,7 +594,7 @@ def cmd_hook(args) -> None:
     try:
         out = _hook_decision(payload, agy)
     except Exception as e:  # a broken hook must never trap the agent
-        out = {"systemMessage": f"prior-art hook error: {e}"} if not agy else None
+        out = {"systemMessage": f"research hook error: {e}"} if not agy else None
     if out is None:
         out = {} if agy else None
     if out is not None:
@@ -617,7 +619,7 @@ def _hook_decision(payload: dict, agy: bool):
     problems = "; ".join(res["problems"][:10])
     if state.get("hook_blocks", 0) >= MAX_HOOK_BLOCKS:
         # Let the agent stop, but make the gap visible instead of looping forever.
-        note = (f"prior-art gate still failing after {MAX_HOOK_BLOCKS} attempts. Tell the user the research "
+        note = (f"research gate still failing after {MAX_HOOK_BLOCKS} attempts. Tell the user the research "
                 f"is INCOMPLETE and list: {problems}")
         if not agy:
             return {"systemMessage": note}
@@ -628,7 +630,7 @@ def _hook_decision(payload: dict, agy: bool):
         return {"decision": "continue", "reason": note + ". Then run `pa.py finish --incomplete` and stop."}
     state["hook_blocks"] = state.get("hook_blocks", 0) + 1
     _save(d, state)
-    reason = (f"prior-art run '{state['slug']}' is not done (gate attempt {state['hook_blocks']}/{MAX_HOOK_BLOCKS}). "
+    reason = (f"research run '{state['slug']}' is not done (gate attempt {state['hook_blocks']}/{MAX_HOOK_BLOCKS}). "
               f"Fix these, then run `pa.py finish`: {problems}")
     return {"decision": "continue" if agy else "block", "reason": reason}
 
@@ -642,7 +644,7 @@ def main(argv=None) -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="pa.py", description=__doc__.split("\n")[0])
     p.add_argument("--root", help="save the run in this project's research/ folder "
-                                  "(default: outside the project, in $PRIOR_ART_HOME or ~/.prior-art)")
+                                  "(default: outside the project, in $STATE_OF_THE_ART_HOME or ~/.state-of-the-art)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("start", help="create a run and mark it active")

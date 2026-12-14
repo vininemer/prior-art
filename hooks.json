@@ -1,9 +1,9 @@
 {
-  "prior-art": {
+  "state-of-the-art": {
     "Stop": [
       {
         "type": "command",
-        "command": "python3 skills/prior-art/scripts/pa.py hook || python skills/prior-art/scripts/pa.py hook",
+        "command": "python3 skills/research/scripts/pa.py hook || python skills/research/scripts/pa.py hook",
         "timeout": 30
       }
     ]
