@@ -35,16 +35,37 @@ Só usa a biblioteca padrão do Python 3.9+, não acessa a rede e não guarda ch
 
 ## Instalar
 
-Claude Code:
-
+**Claude Code**
 ```
 /plugin marketplace add vininemer/prior-art
 /plugin install prior-art@prior-art
 ```
 
-Outros agentes: copie `skills/prior-art/` para a pasta de skills do agente (por exemplo `~/.codex/skills/` ou `~/.agents/skills/`). O hook de Stop só existe no Claude Code. Nos outros agentes, quem cobra o fechamento é o `pa.py finish` descrito na skill.
+**Codex**
+```
+codex plugin marketplace add https://github.com/vininemer/prior-art.git
+codex plugin add prior-art@prior-art
+```
+Na primeira sessão, o Codex pede para você aprovar o hook de Stop do plugin.
 
-**Requisitos:** um Python 3 no PATH (`python3`, `python` ou `py -3`). No Windows, o hook roda no Git Bash e tenta `python3` antes de `python`. Para pesquisar bem, o agente precisa de uma ferramenta de busca e de uma de leitura de página. Duas ferramentas de busca diferentes, como Tavily e Exa, cobrem mais perguntas juntas do que cada uma sozinha.
+**Antigravity** (`agy`): ele instala a partir de uma pasta local, então clone o repositório primeiro.
+```
+git clone https://github.com/vininemer/prior-art.git
+agy plugin install ./prior-art
+```
+Para atualizar: `git pull` e rode o `agy plugin install` de novo.
+
+**Outros agentes:** copie `skills/prior-art/` para a pasta de skills do agente (por exemplo `~/.agents/skills/`). Sem hook, quem cobra o fechamento é o `pa.py finish` descrito na skill.
+
+Cada ferramenta tem seu próprio manifesto e seu próprio formato de hook, e o `pa.py hook` reconhece qual delas está chamando:
+
+| Ferramenta | Manifesto | Hook de Stop | Shell no Windows | Para manter o agente trabalhando |
+|---|---|---|---|---|
+| Claude Code | `.claude-plugin/plugin.json` | `hooks/hooks.json` → `command` | Git Bash | `{"decision":"block"}` |
+| Codex | `.codex-plugin/plugin.json` | `hooks/hooks.json` → `commandWindows` | cmd | `{"decision":"block"}` |
+| Antigravity | `.antigravity-plugin/plugin.json` | `hooks.json` na raiz | cmd | `{"decision":"continue"}` |
+
+**Requisitos:** Python 3 no PATH, como `python3` ou `python`. Para pesquisar bem, o agente precisa de uma ferramenta de busca e de uma de leitura de página. Duas ferramentas de busca diferentes, como Tavily e Exa, cobrem mais perguntas juntas do que cada uma sozinha.
 
 ## Uso
 
