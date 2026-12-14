@@ -277,3 +277,159 @@ class Hook(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- search lanes (Exa mocked)
+
+import contextlib  # noqa: E402
+import io  # noqa: E402
+from unittest import mock  # noqa: E402
+
+import lanes  # noqa: E402
+
+FAKE_SEARCH = {
+    "results": [
+        {"url": "https://github.com/acme/flow", "title": "acme/flow", "highlights": ["Durable workflow engine"]},
+        {"url": "https://github.com/acme/flow/blob/main/docs/vs.md", "title": "flow vs others",
+         "highlights": ["durable workflow comparison"]},
+        {"url": "https://github.com/someone/awesome-flows", "title": "awesome durable workflow list", "highlights": []},
+        {"url": "https://github.com/acme/flow/issues/12", "title": "workflow stuck", "highlights": ["durable"]},
+        {"url": "https://news.ycombinator.com/item?id=123", "title": "Ask HN: durable workflow engines?",
+         "highlights": []},
+        {"url": "https://news.ycombinator.com/item?id=999", "title": "Ask HN: Who is hiring? (December 2026)",
+         "highlights": ["durable workflow engine team"]},
+        {"url": "https://example.com/cats", "title": "Cat pictures", "highlights": ["cute cats"]},
+        {"url": "https://github.com/acme/flow/commit/abc123", "title": "durable workflow engine fix", "highlights": []},
+    ],
+    "costDollars": {"total": 0.007},
+}
+
+
+def call(root, *argv):
+    buf = io.StringIO()
+    code = 0
+    with contextlib.redirect_stdout(buf):
+        try:
+            pa.main(["--root", str(root), *argv])
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 1
+    return code, json.loads(buf.getvalue())
+
+
+class Lanes(unittest.TestCase):
+    def test_repo_urls(self):
+        self.assertEqual(lanes.github_repo("https://github.com/a/b"), "a/b")
+        self.assertEqual(lanes.github_repo("https://github.com/a/b/blob/main/x.md"), "a/b")
+        self.assertEqual(lanes.github_repo("https://www.github.com/a/b.git"), "a/b")
+        self.assertIsNone(lanes.github_repo("https://github.com/a/b/issues/3"))
+        self.assertIsNone(lanes.github_repo("https://github.com/topics/workflow"))
+        self.assertIsNone(lanes.github_repo("https://gitlab.com/a/b"))
+
+    def test_hn_item(self):
+        self.assertEqual(lanes.hn_item("https://news.ycombinator.com/item?id=42"), "42")
+        self.assertIsNone(lanes.hn_item("https://example.com/item?id=42"))
+
+    def test_overlap_ignores_stopwords(self):
+        self.assertEqual(lanes.overlap("best open source durable workflow engine", "Durable workflow engine"), 1.0)
+        self.assertLess(lanes.overlap("durable workflow engine", "Cat pictures"), lanes.MIN_OVERLAP)
+
+    def test_lane_presets(self):
+        with mock.patch.object(lanes, "_exa", return_value={"results": []}) as exa:
+            lanes.exa_search("q", "oss")
+            self.assertIn("github.com", exa.call_args[0][1]["includeDomains"])
+            lanes.exa_search("q", "discussion")
+            self.assertIn("news.ycombinator.com", exa.call_args[0][1]["includeDomains"])
+            self.assertNotIn("startPublishedDate", exa.call_args[0][1])
+            lanes.exa_search("q", "discussion", time_range="year")
+            self.assertIn("startPublishedDate", exa.call_args[0][1])
+            lanes.exa_search("q", "products")
+            self.assertNotIn("includeDomains", exa.call_args[0][1])
+            lanes.exa_similar("https://github.com/a/b", "oss")
+            self.assertEqual(exa.call_args[0][0], "/findSimilar")
+
+    def test_missing_key_is_a_lane_error(self):
+        with mock.patch.object(lanes, "exa_key", return_value=None):
+            with self.assertRaises(lanes.LaneError):
+                lanes.exa_search("q", "oss")
+
+    def test_run_search_drops_off_topic_and_enriches(self):
+        with mock.patch.object(lanes, "_exa", return_value=FAKE_SEARCH), \
+             mock.patch.object(lanes, "github_health", return_value={"stars": 10}), \
+             mock.patch.object(lanes, "hn_signal", return_value={"points": 50}):
+            res = lanes.run_search("durable workflow engine", "oss")
+        self.assertEqual([d["url"] for d in res["dropped"]],
+                         ["https://news.ycombinator.com/item?id=999", "https://example.com/cats",
+                          "https://github.com/acme/flow/commit/abc123"])
+        self.assertEqual(res["repos"], ["acme/flow", "someone/awesome-flows"])
+        self.assertEqual(res["results"][0]["health"], {"stars": 10})
+        self.assertEqual(res["results"][4]["hn"], {"points": 50})
+        self.assertEqual(res["cost_usd"], 0.007)
+
+
+class SearchCommand(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        call(self.root, "start", "Durable flows")
+        self.patches = [
+            mock.patch.object(lanes, "_exa", return_value=FAKE_SEARCH),
+            mock.patch.object(lanes, "github_health", return_value={"stars": 10}),
+            mock.patch.object(lanes, "hn_signal", return_value={"points": 5}),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def state(self):
+        return json.loads((self.root / "research" / "durable-flows" / "run.json").read_text(encoding="utf-8"))
+
+    def test_round_logs_the_pending_search(self):
+        code, out = call(self.root, "search", "durable workflow engine", "--lane", "oss")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out["results"]), 5)
+        _, out = call(self.root, "round", "--found", "Temporal")
+        self.assertEqual(out["results"], 5)
+        self.assertEqual(out["new_candidates"], ["Temporal", "acme/flow"])  # awesome lists are sources, not candidates
+        self.assertNotIn("oss", out["lanes_missing"])
+        state = self.state()
+        self.assertNotIn("pending_search", state)
+        self.assertEqual(state["rounds"][0]["queries"], ["durable workflow engine"])
+        self.assertTrue((self.root / "research" / "durable-flows" / "searches" / "1.json").exists())
+
+    def test_similar_keeps_everything_exa_ranks(self):
+        code, out = call(self.root, "similar", "https://github.com/acme/flow")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out["results"]), 6)  # only the hiring thread is dropped
+        _, out = call(self.root, "round")
+        self.assertNotIn("oss", out["lanes_missing"])
+
+    def test_gate_requires_found_repos_in_candidates(self):
+        call(self.root, "search", "durable workflow", "--lane", "oss")
+        call(self.root, "round")
+        (self.root / "research" / "durable-flows" / "candidates.md").write_text("| Temporal |\n", encoding="utf-8")
+        _, out = call(self.root, "gate")
+        self.assertTrue(any("acme/flow" in p for p in out["problems"]))
+
+    def test_search_failure_points_to_fallback(self):
+        with mock.patch.object(lanes, "_exa", side_effect=lanes.LaneError("HTTP 402")):
+            code, out = call(self.root, "search", "q", "--lane", "oss")
+        self.assertEqual(code, 2)
+        self.assertIn("402", out["error"])
+        self.assertIn("round", out["fallback"])
+        self.assertNotIn("pending_search", self.state())
+
+    def test_read_registers_full_source_with_kind(self):
+        page = {"url": "https://github.com/acme/flow", "title": "acme/flow", "text": LONG}
+        with mock.patch.object(lanes, "exa_contents", return_value=page):
+            code, out = call(self.root, "read", "https://github.com/acme/flow")
+        self.assertEqual(code, 0)
+        self.assertTrue(out["full_read"])
+        self.assertEqual(out["health"], {"stars": 10})
+        self.assertEqual(self.state()["sources"]["S1"]["kind"], "code")
+        with mock.patch.object(lanes, "exa_contents", return_value={"text": LONG + " hn"}):
+            call(self.root, "read", "https://news.ycombinator.com/item?id=5")
+        self.assertEqual(self.state()["sources"]["S2"]["kind"], "discussion")

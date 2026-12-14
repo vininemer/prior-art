@@ -11,6 +11,7 @@ Stdlib only. Run with any Python 3.9+.
 Run directory layout (created by `start`):
     research/<slug>/run.json        state: mode, budgets, rounds, sources, hook blocks
     research/<slug>/sources/S<n>.md full text of each source read
+    research/<slug>/searches/<n>.json full results of each `search` call
     research/<slug>/brief.md        written by the agent
     research/<slug>/candidates.md   written by the agent
     research/<slug>/report.md       written by the agent
@@ -28,6 +29,9 @@ import sys
 import unicodedata
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lanes  # noqa: E402
 
 MODES = {
     # rounds: max search rounds; min_rounds: rounds before saturation may stop;
@@ -186,6 +190,16 @@ def cmd_round(args) -> None:
     d = _run_dir(args)
     state = _load(d)
     urls = _parse_urls(args.urls, args.stdin)
+    pending = state.pop("pending_search", None)
+    if pending and not urls:
+        # `search` already holds this round's results: log them, and every repository it
+        # found becomes a candidate the gate will look for in candidates.md.
+        urls = pending["urls"]
+        args.lane = args.lane or pending["lane"]
+        args.query = args.query or [pending["query"]]
+        repos = [r for r in pending["repos"] if "awesome" not in r.lower()]
+        if repos:
+            args.found = (args.found or []) + [";".join(repos)]
     seen = set(state["seen_urls"])
     canon = [canonical_url(u) for u in urls]
     unique = list(dict.fromkeys(canon))
@@ -264,24 +278,28 @@ def _group_sources(sources: dict) -> dict[str, str]:
 
 def cmd_source(args) -> None:
     """Register a source the agent read. Full text comes from --file or stdin."""
-    d = _run_dir(args)
-    state = _load(d)
     if args.file:
         text = Path(args.file).read_text(encoding="utf-8", errors="replace")
     else:
         text = sys.stdin.read()
+    _register_source(args, args.url, text, args.title, args.kind, args.date)
+
+
+def _register_source(args, url: str, text: str, title: str | None, kind: str, date: str | None, extra=None) -> None:
+    d = _run_dir(args)
+    state = _load(d)
     sid = f"S{len(state['sources']) + 1}"
-    canon = canonical_url(args.url)
+    canon = canonical_url(url)
     (d / "sources" / f"{sid}.md").write_text(
-        f"<!-- {args.url} | fetched {_now()} -->\n\n{text}", encoding="utf-8"
+        f"<!-- {url} | fetched {_now()} -->\n\n{text}", encoding="utf-8"
     )
     chars = len(text.strip())
     entry = {
-        "url": args.url,
+        "url": url,
         "canonical": canon,
-        "title": args.title or "",
-        "kind": args.kind,
-        "published": args.date or "",
+        "title": title or "",
+        "kind": kind,
+        "published": date or "",
         "chars": chars,
         "full_read": chars >= FULL_READ_MIN_CHARS,
         "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
@@ -293,13 +311,76 @@ def cmd_source(args) -> None:
         state["sources"][s]["group"] = g
     _save(d, state)
     dup_of = [s for s, g in groups.items() if g == groups[sid] and s != sid]
-    msg = {"id": sid, "full_read": entry["full_read"], "chars": chars, "group": groups[sid]}
+    msg = {"id": sid, "full_read": entry["full_read"], "chars": chars, "group": groups[sid],
+           "file": str(d / "sources" / f"{sid}.md")}
+    if extra:
+        msg.update(extra)
     if dup_of:
         msg["same_source_as"] = dup_of
         msg["note"] = "counts as ONE source with these for corroboration"
     if not entry["full_read"]:
         msg["warning"] = f"under {FULL_READ_MIN_CHARS} chars: treated as a snippet, not a full read. Fetch the full page."
     _out(msg)
+
+
+def _guess_kind(url: str) -> str:
+    host = urlsplit(url).netloc.lower().removeprefix("www.")
+    path = urlsplit(url).path
+    if host in ("github.com", "gitlab.com", "codeberg.org"):
+        return "issue" if re.search(r"/(issues|pull|discussions)/\d+", path) else "code"
+    if host in ("news.ycombinator.com", "reddit.com", "old.reddit.com", "lobste.rs", "stackoverflow.com"):
+        return "discussion"
+    if host == "arxiv.org":
+        return "paper"
+    return "web"
+
+
+def cmd_search(args) -> None:
+    """Search one lane with Exa; the next `round` logs these results."""
+    d = _run_dir(args)
+    state = _load(d)
+    domains = args.include_domains.split(",") if args.include_domains else None
+    try:
+        if args.cmd == "similar":
+            res = lanes.run_search(f"similar to {args.url}", args.lane, similar_to=args.url,
+                                   max_results=args.max_results, include_domains=domains)
+        else:
+            res = lanes.run_search(
+                args.query, args.lane, max_results=args.max_results, time_range=args.time_range,
+                include_domains=domains, category=args.category,
+                exclude_domains=args.exclude_domains.split(",") if args.exclude_domains else None,
+            )
+    except lanes.LaneError as e:
+        _out({"error": str(e), "fallback": "search with your own web tools, then `round <urls> --lane ...`"})
+        sys.exit(2)
+    n = len(state.get("searches", [])) + 1
+    (d / "searches").mkdir(exist_ok=True)
+    (d / "searches" / f"{n}.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    state.setdefault("searches", []).append(
+        {"at": _now(), "lane": args.lane, "query": res["query"], "kept": len(res["results"]),
+         "dropped": len(res["dropped"]), "cost_usd": res["cost_usd"]})
+    state["pending_search"] = {"lane": args.lane, "query": res["query"],
+                               "urls": [r["url"] for r in res["results"]], "repos": res["repos"]}
+    _save(d, state)
+    res["next"] = ("pa.py round --found \"<every other solution, project or product named in these results>\" "
+                   "(this search's URLs and repositories are logged automatically)")
+    _out(res)
+
+
+def cmd_read(args) -> None:
+    """Fetch a page in full with Exa contents and register it as a source."""
+    try:
+        page = lanes.exa_contents(args.url)
+    except lanes.LaneError as e:
+        _out({"error": str(e), "fallback": "fetch the page with another tool, then `source <url> --file <path>`"})
+        sys.exit(2)
+    text = page.get("text") or ""
+    extra = {}
+    repo = lanes.github_repo(args.url)
+    if repo:
+        extra["health"] = lanes.github_health(repo)
+    _register_source(args, args.url, text, page.get("title") or args.title, args.kind or _guess_kind(args.url),
+                     args.date, extra)
 
 
 def _sections(md: str):
@@ -516,6 +597,10 @@ def _hook_decision(payload: dict, agy: bool):
 # ---------------------------------------------------------------- cli
 
 def main(argv=None) -> None:
+    # Windows consoles default to a legacy code page; page titles carry emoji and accents.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="pa.py", description=__doc__.split("\n")[0])
     p.add_argument("--root", help="project dir that holds research/ (default: cwd)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -535,6 +620,35 @@ def main(argv=None) -> None:
                    help="candidate names seen in these results, comma-separated (repeatable); drives saturation")
     s.add_argument("--slug")
     s.set_defaults(fn=cmd_round)
+
+    s = sub.add_parser("search", help="search one lane with Exa; the next `round` logs the results")
+    s.add_argument("query")
+    s.add_argument("--lane", choices=LANES, required=True)
+    s.add_argument("--max-results", type=int, default=lanes.MAX_RESULTS)
+    s.add_argument("--time-range", choices=["day", "week", "month", "year", "any"],
+                   help="only pages published in this window (default: any; many forum pages have no date)")
+    s.add_argument("--include-domains", help="comma-separated; replaces the lane's domain list")
+    s.add_argument("--exclude-domains", help="comma-separated")
+    s.add_argument("--category", help="Exa category, e.g. company, publication, news, people")
+    s.add_argument("--slug")
+    s.set_defaults(fn=cmd_search)
+
+    s = sub.add_parser("similar", help="find pages like a known one (Exa findSimilar); `round` logs them")
+    s.add_argument("url", help="a candidate you already found, e.g. its GitHub repo")
+    s.add_argument("--lane", choices=LANES, default="oss")
+    s.add_argument("--max-results", type=int, default=lanes.MAX_RESULTS)
+    s.add_argument("--include-domains", help="comma-separated; replaces the lane's domain list")
+    s.add_argument("--slug")
+    s.set_defaults(fn=cmd_search)
+
+    s = sub.add_parser("read", help="fetch a page in full (Exa contents) and register it as a source")
+    s.add_argument("url")
+    s.add_argument("--title")
+    s.add_argument("--date", help="publication date if known")
+    s.add_argument("--kind", choices=["web", "code", "docs", "paper", "issue", "discussion", "vendor"],
+                   help="default: guessed from the URL")
+    s.add_argument("--slug")
+    s.set_defaults(fn=cmd_read)
 
     s = sub.add_parser("source", help="register a source read in full (text via --file or stdin)")
     s.add_argument("url")

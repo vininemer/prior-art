@@ -20,13 +20,16 @@ Por isso o rigor fica em `scripts/pa.py`, e não no prompt.
 |---|---|
 | `start "<tema>" [--mode deep]` | Cria `research/<slug>/` e marca a pesquisa como ativa |
 | `round <urls...> --lane <frente> --found "<nomes>"` | Decide **continuar ou parar**. Só para quando as 5 frentes (bibliotecas, open source, produtos, como construir, discussões) já foram buscadas e 2 rodadas seguidas não trouxeram nenhuma solução nova, ou quando acaba o orçamento de rodadas. Quem decide é a regra, não o modelo |
+| `search "<busca>" --lane <frente>` | Busca no Exa só onde a frente faz sentido: GitHub e registros de pacotes para bibliotecas e open source; Hacker News, Reddit, Lobsters e issues do GitHub para discussões. Descarta resultados que quase não têm as palavras da busca, threads de vagas e páginas de commit. Mostra estrelas, último push e licença de cada repositório, e pontos e respostas das threads do Hacker News. A próxima `round` registra tudo, e todo repositório achado entra como candidato |
+| `similar <url>` | Acha projetos parecidos com um candidato já encontrado, mesmo os que usam outras palavras (`findSimilar` do Exa) |
+| `read <url>` | Baixa a página inteira pelo Exa, salva e registra como fonte |
 | `source <url> --file <texto>` | Registra a fonte lida. Abaixo de 1.500 caracteres, conta como snippet e não como leitura completa. Agrupa a mesma URL canônica e textos quase iguais como **uma** fonte |
 | `check` | Confere se cada item de *Findings* tem `[S<n>]` ou `[inference]`, se toda citação existe e foi lida por inteiro, se cada trecho entre aspas está na página citada e se "consenso" tem pelo menos 2 fontes independentes. Números que não aparecem na fonte viram aviso |
 | `gate` / `finish` | Confere entregas, mínimos de leitura e fontes independentes, as 5 frentes de busca, se toda solução encontrada aparece em `candidates.md` (mesmo que descartada) e as seções de contra-evidência e decisão |
 | `stats` | Métricas da pesquisa, usadas nas avaliações |
 | `hook` | Hook de Stop do Claude Code. Fica em silêncio se não houver pesquisa ativa. Se houver, bloqueia o "pronto" até o gate passar, no máximo 3 vezes, e depois manda o agente declarar a pesquisa **incompleta** |
 
-Só usa a biblioteca padrão do Python 3.9+, não acessa a rede e não guarda chaves.
+Só usa a biblioteca padrão do Python 3.9+. Só `search`, `similar` e `read` acessam a rede: o Exa, a API do GitHub (pelo `gh` quando instalado) e a API pública do Hacker News. A chave do Exa vem da variável `EXA_API_KEY` e nunca é gravada pelo script.
 
 ## Modos
 
@@ -65,7 +68,7 @@ Cada ferramenta tem seu próprio manifesto e seu próprio formato de hook, e o `
 | Codex | `.codex-plugin/plugin.json` | `hooks/hooks.json` → `commandWindows` | cmd | `{"decision":"block"}` |
 | Antigravity | `.antigravity-plugin/plugin.json` | `hooks.json` na raiz | cmd | `{"decision":"continue"}` |
 
-**Requisitos:** Python 3 no PATH, como `python3` ou `python`. Para pesquisar bem, o agente precisa de uma ferramenta de busca e de uma de leitura de página. Duas ferramentas de busca diferentes, como Tavily e Exa, cobrem mais perguntas juntas do que cada uma sozinha.
+**Requisitos:** Python 3 no PATH, como `python3` ou `python`, e uma chave do Exa na variável `EXA_API_KEY` (crie em https://dashboard.exa.ai/api-keys; o plano grátis dá US$ 10 por mês, umas 80 pesquisas). No Windows, salvar a variável no usuário basta, mesmo sem reiniciar o terminal. O `gh` logado é opcional e evita o limite de 60 consultas por hora da API do GitHub. Sem chave, o `search` avisa e o agente usa as próprias ferramentas de busca.
 
 ## Uso
 

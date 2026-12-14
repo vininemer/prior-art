@@ -4,7 +4,7 @@ Read this only when the run was started with `--mode deep`. It changes four step
 
 ## Checkpoint after the landscape (replaces nothing; inserted after step 5)
 
-Show the user the 3 finalists and the 2-3 directions you see, with your recommendation, and wait for their pick before the full reads. Deep mode is long; this is the one place where their choice saves the most work.
+Show the user the 3 finalists and the 2-3 directions you see, with your recommendation, and wait for their pick before the full reads. Ask through the host's native question tool when it has one (one option per direction, your recommendation first), as in step 2. Deep mode is long; this is the one place where their choice saves the most work.
 
 ## Code reading (extends step 6)
 
