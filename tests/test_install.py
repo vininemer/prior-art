@@ -92,5 +92,38 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.snapshot(), {})
 
 
+class Roles(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.sample = base / "sample.md"
+        self.sample.write_text("workers: claudeAgent/some-model\n", encoding="utf-8")
+        self.dest = base / "config" / install.NAME / "roles.md"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_copies_the_sample_when_there_is_none(self):
+        install.apply_roles(self.dest, self.sample)
+        self.assertEqual(self.dest.read_text(encoding="utf-8"), self.sample.read_text(encoding="utf-8"))
+
+    def test_never_overwrites_the_users_file(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.write_text("workers: codex/mine\n", encoding="utf-8")
+        self.assertEqual(install.apply_roles(self.dest, self.sample), [])
+        self.assertEqual(self.dest.read_text(encoding="utf-8"), "workers: codex/mine\n")
+
+    def test_undo_keeps_an_edited_file(self):
+        install.apply_roles(self.dest, self.sample)
+        self.dest.write_text("workers: codex/mine\n", encoding="utf-8")
+        install.apply_roles(self.dest, self.sample, undo=True)
+        self.assertTrue(self.dest.exists())
+
+    def test_undo_removes_the_untouched_sample(self):
+        install.apply_roles(self.dest, self.sample)
+        install.apply_roles(self.dest, self.sample, undo=True)
+        self.assertFalse(self.dest.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

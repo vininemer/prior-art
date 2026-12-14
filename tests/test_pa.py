@@ -95,6 +95,38 @@ class Rounds(unittest.TestCase):
         self.assertIn("budget", out["reason"])
 
 
+class QuickMode(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        run(self.root, "start", "Pick a queue", "--mode", "quick")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_two_lanes_are_enough(self):
+        run(self.root, "round", "https://a.com/1", "--lane", "libraries", "--found", "BullMQ")
+        _, out, _ = run(self.root, "round", "https://b.com/2", "--lane", "discussion", "--found", "BullMQ")
+        self.assertEqual(out["lanes_missing"], [])
+
+    def test_one_lane_is_not(self):
+        _, out, _ = run(self.root, "round", "https://a.com/1", "--lane", "libraries")
+        self.assertIn("discussion", out["lanes_missing"])
+
+    def test_fourth_round_is_refused(self):
+        for i in range(3):
+            run(self.root, "round", f"https://u{i}.com/a", "--lane", "oss")
+        code, _, err = run(self.root, "round", "https://u9.com/a", "--lane", "discussion")
+        self.assertNotEqual(code, 0)
+        self.assertIn("budget already used", err)
+
+    def test_stops_after_three_rounds(self):
+        for i in range(3):
+            _, out, _ = run(self.root, "round", f"https://u{i}.com/a", "--lane", "libraries", "--found", f"tool{i}")
+        self.assertEqual(out["decision"], "stop")
+        self.assertIn("budget", out["reason"])
+
+
 class Sources(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -156,6 +188,14 @@ class ReportAndGate(unittest.TestCase):
             "## Not verified\n- throughput numbers\n",
             encoding="utf-8",
         )
+
+    def test_gate_fails_on_an_empty_report(self):
+        (self.d / "report.md").write_text("# Report\n\n## Risks\n\n## Decision\n\n", encoding="utf-8")
+        _, out, _ = run(self.root, "gate")
+        self.assertFalse(out["pass"])
+        problems = " ".join(out["problems"])
+        self.assertIn("no cited findings", problems)
+        self.assertIn("decision section is empty", problems)
 
     def test_gate_fails_on_missing_lane(self):
         state = json.loads((self.d / "run.json").read_text(encoding="utf-8"))

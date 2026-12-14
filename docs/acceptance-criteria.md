@@ -50,11 +50,15 @@ flowchart LR
 - **Shape (after the harness survey):** State of the Art is a package of skills, rules, hooks and settings that each agent program loads: Claude Code, Codex and Antigravity, and pi or Hermes if wanted. It is not a fork of pi, Hermes or any other agent program. Why: each model works best in its own lab's agent program, and a fork has to keep up with the original on its own.
 - **No backup (author, 2026-12-14):** the installer changes only its own folder and its own marked block, so `--undo` removes exactly those and no copy of anyone's config is kept. Why: the author said a backup is not needed.
 - **Rules through each agent's own mechanism:** Antigravity loads `rules/` from the plugin; Claude Code reads `~/.claude/rules/` recursively, so the copies go in a folder of their own; only Codex needs a marked block, in `~/.codex/AGENTS.md`. The marker style is the one Context7's setup already uses. rulesync and ruler were checked and not used: both write the whole `AGENTS.md` and `GEMINI.md`, which would erase rules that are not ours.
+- **Version (author, 2026-12-14):** the first State of the Art release is 0.0.1, not 1.0.0. The 0.5.0 and 0.6.0 numbers used while renaming are dropped; the manifests say 0.0.1 from now on.
+- **Memory:** keep Hindsight, installed by its own package in each agent. All three council members and the memory survey recommend it, and the author kept it through the cleanup. State of the Art does not install or configure it (`docs/t3-code.md`).
+- **Learning:** autoharness is the base for `learn`, combined with Harness²'s lesson record and Hermes Agent's curator (section 4).
+- **Bases per piece:** as listed in section 4, proposed after the council and accepted by the author on 2026-12-14, with one correction from the author: from t3-pstack only the orchestration part comes in, under our own names.
 - **Mindset: it learns.** Like Harness² (Google Cloud AI Research), State of the Art treats its own files as the thing that improves, with model weights fixed: rules, skills, memory, roles, scripts and hooks. Changes are kept on evidence from runs, and lessons are kept with that evidence. This shape fits the Shape decision: Harness² also improves a harness made of files around a model it does not change.
 
 ## Criteria
 
-Each item says how to check it. Version 1.0.0 ships when every box is ticked.
+Each item says how to check it. Version 0.0.1 ships when every box is ticked.
 
 ### 1. Study before building
 
@@ -63,9 +67,9 @@ Each item says how to check it. Version 1.0.0 ships when every box is ticked.
 - [x] Each member's report is saved in `docs/study/council/member-<letter>.md`, with the letter drawn at random. For each candidate it says what to take, what to leave and why, and every claim links to the file or page the member read. Reports name no model or provider; anything that does is redacted before the synthesis.
 - [x] The synthesis is written by Opus in a new session that does not know which providers sat on the council or which one wrote which report. It reads the member reports, the two surveys and the sources they cite, and not this file, which names the council. The key from letter to provider stays outside the repository until the synthesis is done. The key is now in `docs/study/council/README.md`.
 - [x] `docs/study/synthesis.md` lists where the three agree, where they disagree, and a recommendation for each of the six pieces, for memory and for learning.
-- [ ] The memory question has an answer: keep Hindsight or replace it with another memory system that reaches every agent program the package supports. Adopting a harness for its memory is out, given the Shape decision.
-- [ ] The learning question has an answer: which existing solution from the "Harnesses that learn" list is the base for learning. Proposed: autoharness (see learn in section 4).
-- [ ] The author's decision for each piece, for memory and for learning is written in this file, under Decisions.
+- [x] The memory question has an answer: keep Hindsight or replace it with another memory system that reaches every agent program the package supports. Adopting a harness for its memory is out, given the Shape decision.
+- [x] The learning question has an answer: which existing solution from the "Harnesses that learn" list is the base for learning. Proposed: autoharness (see learn in section 4).
+- [x] The author's decision for each piece, for memory and for learning is written in this file, under Decisions.
 
 ### 2. New name
 
@@ -110,12 +114,12 @@ Per piece:
 
 ### 5. T3 Code as the base
 
-- [ ] `docs/t3-code.md` explains how the kit uses T3: agent instances, `delegate_task`, `roles.md`, the MCP gateway, workflows and worktrees, and what works without T3.
+- [x] `docs/t3-code.md` explains how the kit uses T3: agent instances, `delegate_task`, `roles.md`, the MCP gateway, workflows and worktrees, and what works without T3.
 - [ ] A sample `roles.md` ships in the repository, and the installer copies it to `~/.config/state-of-the-art/roles.md` without overwriting an existing one.
 - [ ] Each MCP server is configured in one place, the T3 gateway. The exception is a server that only works in one agent, listed with the reason.
 - [ ] The kit has a single Stop hook, which serves research and loop and stays silent when neither is active.
-- [ ] If the kit injects text at session start, it is at most 15 lines and says that the user's instructions win.
-- [ ] The memory decision from the study (section 1) is applied and documented in `docs/t3-code.md`.
+- [x] If the kit injects text at session start, it is at most 15 lines and says that the user's instructions win. It injects none.
+- [x] The memory decision from the study (section 1) is applied and documented in `docs/t3-code.md`.
 
 ### 6. Rules in one place
 
@@ -133,9 +137,9 @@ Per piece:
 
 ### 8. Public and clean
 
-- [ ] `LICENSE` (MIT) at the root and `"license": "MIT"` in the manifests.
+- [x] `LICENSE` (MIT) at the root and `"license": "MIT"` in the manifests.
 - [ ] `CREDITS.md` lists each source (project, link, license) and says what came from it: only the idea, or adapted text. Adapted text from an Apache-2.0 source (egm, mem0, Letta, Graphiti, claude-mem) keeps the original notice and marks what changed. Text from an AGPL-3.0 source (basic-memory) may be used; the files that carry it say so in their header and in `CREDITS.md`, because that text stays under AGPL-3.0 and cannot be relicensed as MIT. Before borrowing from a source whose repository is unknown (requirements-interview), find the repository and its license.
-- [ ] A test fails if the repository contains a path with a user name, an email address, an API key or a private term. The list of private terms lives outside the repository, in `~/.config/state-of-the-art/private-terms.txt`.
+- [x] A test fails if the repository contains a path with a user name, an email address, an API key or a private term. The list of private terms lives outside the repository, in `~/.config/state-of-the-art/private-terms.txt`.
 - [ ] The README covers installing on the three agents, the seven pieces and their bases, how the kit uses T3, and one line saying the project used to be called prior-art.
 
 ## Study list
@@ -219,12 +223,12 @@ T3 runs any agent that speaks the Agent Client Protocol (ACP) as a provider inst
 ## Order of work
 
 1. Backup and cleanup (section 7).
-2. New name, language and license (sections 2, 3 and 8). Ships as 0.5.0.
+2. New name, language and license (sections 2, 3 and 8).
 3. Study: confirm the list, run the council, write the synthesis, record the author's decisions (section 1).
 4. Rules in one place and installer (sections 6 and 7).
 5. T3 setup: `roles.md`, MCP gateway, single hook, memory decision (section 5).
 6. Pieces, one at a time: copy the base in, combine, improve, test with skill-creator. orchestrate first, because the others send work through it; then plan, review and style; loop next, because it chains them; learn last, because it changes the others.
-7. README in English and Portuguese, `CREDITS.md` and the privacy test. Ships as 1.0.0.
+7. README in English and Portuguese, `CREDITS.md` and the privacy test. Ships as 0.0.1.
 
 ## Technical details
 

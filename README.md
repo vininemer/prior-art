@@ -6,16 +6,23 @@ My own set of skills, rules and hooks for coding agents (Claude Code, Codex and 
 
 **Formerly `prior-art`.** The research skill that was this whole repository is now the first piece of State of the Art. See [Moving from prior-art](#moving-from-prior-art).
 
-## What ships today
+## The pieces
 
-| Piece | Status |
-|---|---|
-| **research**: how existing systems solve a problem, before building | ready |
-| **rules**: always-on rules for the three agents, from one folder | ready |
-| **installer**: one command for the plugin and the rules, with `--dry-run` and `--undo` | ready |
-| plan, orchestrate, review, style, loop, learn | planned, each one starting from an existing open-source tool |
+Seven pieces, each one a skill that started from the open-source tool that already did the job best, then combined with parts of others and improved. Each skill's `UPSTREAM.md` names its sources and commits, and [`CREDITS.md`](CREDITS.md) lists them all.
 
-The plan, the decisions behind it and how each piece will be accepted are in [`docs/acceptance-criteria.md`](docs/acceptance-criteria.md). The study that led to them is in [`docs/study/`](docs/study/).
+| Piece | What it does | Base, and what it combines |
+|---|---|---|
+| **research** | How existing systems solve a problem, before building; a verdict mode for small questions | this repository's own prior-art |
+| **plan** | Brainstorm and plan: questions in rounds of at most four, a plain summary and a map first, a check for every acceptance criterion | Compound Engineering's brainstorm and plan; Matt Pocock's grilling, Superpowers' brainstorming, zeroshot's plan |
+| **orchestrate** | Sends each job to the model `roles.md` names for it, through T3; stops instead of falling back; says who did what | t3-pstack (only its orchestration); Compound Engineering's work |
+| **review** | Reviews code, plans and docs with fresh reviewers, at least one from another model family, or reports BLOCKED | Compound Engineering's code review; egm, ponytail-review, Matt Pocock's code review |
+| **style** | The smallest change that solves the task, and prose without AI voice in which every fact survives | ponytail; Compound Engineering's noslop |
+| **loop** | Plan, work, review, capture the lesson, repeat, up to a pull request; holds back "done" until review ran and the checks pass | Compound Engineering's lfg and compound |
+| **learn** | Learns from real sessions, tools included; a learned change goes live only after a with/without test, another model's opinion and your approval | autoharness; Harness²'s lesson record, Hermes Agent's curator |
+
+Plus the always-on [rules](#rules), one [installer](#install) and the setup for [T3 Code](docs/t3-code.md).
+
+The plan, the decisions behind it and how each piece is accepted are in [`docs/acceptance-criteria.md`](docs/acceptance-criteria.md). The study that led to them is in [`docs/study/`](docs/study/).
 
 ## Research
 
@@ -53,6 +60,7 @@ It uses only the Python 3.9+ standard library. Only `search`, `similar`, `varian
 
 ### Modes
 
+- **Quick** (for a small question that needs a verdict: two or three named options, or whether a tool exists): up to 3 rounds, any 2 lanes, 2 full reads, 2 independent sources.
 - **Fast** (default, minutes): up to 8 search rounds, 5 full reads, 4 groups of independent sources.
 - **Deep** (only when you ask): up to 25 rounds, 12 reads and 8 groups. Includes a pause for you to choose between directions, reading the finalists' code and a check by an agent without the conversation's context. See `skills/research/references/deep-mode.md`.
 
@@ -66,7 +74,7 @@ cd state-of-the-art
 python install.py
 ```
 
-One command installs the plugin, from the folder you cloned, in each of the three agents it finds, plus the always-on rules (see [Rules](#rules)). To update: `git pull` and run it again. `python install.py --dry-run` shows what it would do and changes nothing. `python install.py --undo` removes the plugin, the rule copies and the marked block. It touches nothing else, so it keeps no backup.
+One command installs the plugin, from the folder you cloned, in each of the three agents it finds, plus the always-on rules (see [Rules](#rules)) and, when you have none, the sample `roles.md` that says which model does which job (see [T3 Code](docs/t3-code.md)). To update: `git pull` and run it again. `python install.py --dry-run` shows what it would do and changes nothing. `python install.py --undo` removes the plugin, the rule copies and the marked block. It touches nothing else, so it keeps no backup.
 
 Each agent's own commands also work. Antigravity still gets the rules, from the plugin; Claude Code and Codex don't:
 

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: named-tool-for-a-place
+expected_outcome: |
+  Looks first for Sidekiq ports, clones and Deno-native equivalents before the general job-queue category, then gives a decision.

@@ -1,14 +1,14 @@
 {
-  "description": "State of the Art research: keep the agent from declaring a research run done before its gate passes. Silent when no run is active in the project. `command` runs in bash (Claude Code everywhere, Codex on Unix); `commandWindows` runs in cmd (Codex on Windows).",
+  "description": "State of the Art: one Stop hook for research and loop; it keeps the agent from declaring a run done before its checks pass. Silent when nothing is active in the project. `command` runs in bash (Claude Code everywhere, Codex on Unix); `commandWindows` runs in cmd (Codex on Windows).",
   "hooks": {
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/skills/research/scripts/pa.py\" hook",
+            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\"",
             "timeout": 30,
-            "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/research/scripts/pa.py\" hook || python \"${CLAUDE_PLUGIN_ROOT}/skills/research/scripts/pa.py\" hook"
+            "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\""
           }
         ]
       }

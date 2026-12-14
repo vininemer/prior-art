@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: notificacoes-com-retry-ptbr
+expected_outcome: |
+  A Portuguese answer that surveys existing ways to send e-mail notifications with retries from Django (libraries, open-source systems, hosted products, how to build it, and what people report breaking), reads sources in full, and ends in an adopt, extend or build decision.

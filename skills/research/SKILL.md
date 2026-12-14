@@ -1,11 +1,12 @@
 ---
 name: research
-description: Research before building (prior art): find, read and compare existing solutions before choosing or building. Use when the user asks how existing systems, libraries or products solve something ("don't reinvent the wheel"), which tools or projects are best for a job, whether to switch from a tool they use to an alternative, build vs. buy, or wants research before planning a feature or product.
+description: >-
+  Research before building (prior art): find, read and compare existing solutions before choosing or building. Use when the user asks how existing systems, libraries or products solve something ("don't reinvent the wheel"), which tools or projects are best for a job, whether to switch from a tool they use to an alternative, build vs. buy, or wants research before planning a feature or product.
 ---
 
 # Research
 
-Find how existing systems solve the user's problem, read the evidence for real, and hand back a decision: **adopt**, **extend** or **build**. Default is **fast mode** (minutes). Use **deep mode** only when the user asks for deep, exhaustive or long research; then also read [references/deep-mode.md](references/deep-mode.md).
+Find how existing systems solve the user's problem, read the evidence for real, and hand back a decision: **adopt**, **extend** or **build**. Default is **fast mode** (minutes). Use **quick mode** for a small question that needs a verdict, not a survey: choosing between two or three named options, or checking whether a maintained tool for one narrow job exists. Use **deep mode** only when the user asks for deep, exhaustive or long research; then also read [references/deep-mode.md](references/deep-mode.md).
 
 `pa.py` lives in this skill's `scripts/` folder. Call it with any Python 3 (`python3`, `python`, or `py -3` on Windows), from the user's project root. It keeps its working files outside the project (in `~/.state-of-the-art/runs/`), so a run adds nothing to the user's repository. The deliverable is your reply in the chat, not a file. Only when the user asks to save the research in the project, put `--root .` before every command; the files then go to `research/<slug>/`. It searches through Exa (needs `EXA_API_KEY`), reads pages in full, decides when to stop searching, groups copies of the same source, and checks the report. Follow its output over your own sense of being done.
 
@@ -13,7 +14,9 @@ Write `brief.md`, `candidates.md`, `report.md` and your reply in the user's lang
 
 ## Steps
 
-1. **Start.** `pa.py start "<topic in a few words>"` (add `--mode deep` for deep mode). Done when it prints the run dir.
+1. **Start.** `pa.py start "<topic in a few words>"` (add `--mode quick` or `--mode deep`). Quick mode needs any two lanes, two full reads and two independent sources, and stops after at most three rounds; the report is the same, only shorter. If a quick run turns up more than the question can settle, say so and offer a fast run. Done when it prints the run dir.
+
+   **Quick mode replaces steps 4 to 7.** Search only for the options the user named, in the two lanes where the answer lives (usually `libraries` or `oss` for the options themselves and `discussion` for what broke), with no `variants` or `similar` unless the user named a tool for a place. Read at least one source per named option in full, and run one counter search on the option you lean toward. `candidates.md` lists the named options and anything else the searches named, one line each. The report keeps its sections, shorter. `round` refuses a fourth round: when three were not enough, run `finish --incomplete` and say what is missing.
 
 2. **Read the request literally.** Before widening it, write down what the user named. When they name a tool they already use and a place they want it ("a factory inside T3 replacing pstack", "Sidekiq but for Node"), the first reading is **versions of that tool for that place**: its forks, ports and adaptations, and the place's own built-in equivalent. The general category ("agent software factories") is a second reading, searched only after the first or when the user asks for it. When two readings would give different candidate lists and the request does not settle which one, that is an essential gap: ask (step 3). Never mark your reading of the request as an `ASSUMPTION` and proceed. Done when you can restate the request in the user's own terms; that sentence opens `brief.md` in step 3.
 

@@ -12,15 +12,19 @@ What it does in each agent that is installed on this computer:
 - The always-on rules in rules/. Antigravity loads them from the plugin itself. Claude Code
   gets copies in ~/.claude/rules/state-of-the-art/. Codex gets one marked block in
   ~/.codex/AGENTS.md.
+- The sample roles.md (which model does which job) in ~/.config/state-of-the-art/, only when
+  there is none yet. Yours is never overwritten.
 
 It changes nothing outside its own folder and its own marked block, so it keeps no backup:
---undo removes exactly those, and uninstalls the plugin.
+--undo removes exactly those, uninstalls the plugin, and removes roles.md only if you never
+edited it.
 
 Stdlib only. Run with any Python 3.9+.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -108,6 +112,27 @@ def apply_rules(home: Path, rule_files: list[Path], undo: bool = False, dry: boo
     return log
 
 
+# ---------------------------------------------------------------- roles
+
+def roles_path(home: Path) -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME")
+    return (Path(base) if base else home / ".config") / NAME / "roles.md"
+
+
+def apply_roles(dest: Path, sample: Path, undo: bool = False, dry: bool = False) -> list[str]:
+    """Copy the sample roles.md when the user has none. Never overwrite theirs; undo removes
+    it only while it is still the unedited sample."""
+    log: list[str] = []
+    if not sample.exists():
+        return log
+    if undo:
+        if dest.exists() and dest.read_text(encoding="utf-8") == sample.read_text(encoding="utf-8"):
+            _delete(dest, dry, log)
+    elif not dest.exists():
+        _write(dest, sample.read_text(encoding="utf-8"), dry, log)
+    return log
+
+
 # ---------------------------------------------------------------- plugin
 
 def plugin_commands(undo: bool) -> list[list[str]]:
@@ -165,6 +190,12 @@ def main(argv=None) -> int:
         print(f"  {'would ' if args.dry_run and log else ''}{line}")
     if not args.undo:
         print("  Antigravity loads rules/ from the plugin.")
+
+    print("roles:")
+    dest = roles_path(Path.home())
+    log = apply_roles(dest, ROOT / "skills" / "orchestrate" / "roles.md", undo=args.undo, dry=args.dry_run)
+    for line in log or [f"kept {dest}" if dest.exists() else "no sample to copy"]:
+        print(f"  {'would ' if args.dry_run and log else ''}{line}")
 
     return 0 if ok else 1
 

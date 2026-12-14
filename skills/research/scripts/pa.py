@@ -42,7 +42,9 @@ import lanes  # noqa: E402
 MODES = {
     # rounds: max search rounds; min_rounds: rounds before saturation may stop;
     # min_full_reads: sources read in full required by the gate;
-    # min_groups: independent source groups required by the gate.
+    # min_groups: independent source groups required by the gate;
+    # min_lanes (quick only): distinct lanes that must be searched, instead of all of them.
+    "quick": {"rounds": 3, "min_rounds": 2, "min_full_reads": 2, "min_groups": 2, "min_lanes": 2},
     "fast": {"rounds": 8, "min_rounds": 3, "min_full_reads": 5, "min_groups": 4},
     "deep": {"rounds": 25, "min_rounds": 6, "min_full_reads": 12, "min_groups": 8},
 }
@@ -209,6 +211,10 @@ def cmd_round(args) -> None:
     """
     d = _run_dir(args)
     state = _load(d)
+    if len(state["rounds"]) >= state["budget"]["rounds"]:
+        sys.exit(f"round budget already used ({len(state['rounds'])}/{state['budget']['rounds']}): "
+                 "no more rounds in this run. Run `finish`; if the gate cannot pass honestly, "
+                 "`finish --incomplete` and say what is missing.")
     urls = _parse_urls(args.urls, args.stdin)
     pending = state.pop("pending_search", None)
     if pending and not urls:
@@ -267,7 +273,11 @@ def cmd_round(args) -> None:
 
 def _missing_lanes(state: dict) -> list[str]:
     done = {r.get("lane") for r in state["rounds"]}
-    return [l for l in LANES if l not in done]
+    missing = [l for l in LANES if l not in done]
+    need = state["budget"].get("min_lanes")
+    if need is not None:  # quick mode: any `need` lanes will do
+        return [] if len(done & set(LANES)) >= need else missing
+    return missing
 
 
 def _group_sources(sources: dict) -> dict[str, str]:
@@ -483,8 +493,13 @@ def check_report(d: Path, state: dict) -> dict:
             errors.append(f"L{ln}: says consensus but cites only one independent source group")
     if not COUNTER_SECTION.search(md):
         errors.append("report has no counter-evidence / risks section (heading with 'counter'/'contra'/'risks')")
-    if not DECISION_SECTION.search(md):
+    decision = DECISION_SECTION.search(md)
+    if not decision:
         errors.append("report has no decision / recommendation section")
+    elif not re.split(r"^#+\s", md[decision.end():], maxsplit=1, flags=re.M)[0].strip():
+        errors.append("the decision section is empty")
+    if cited == 0:
+        errors.append("report has no cited findings: list each finding as an item ending in [S<n>]")
     single = sum(
         1 for sid in cited_ids if sid in sources and sum(1 for s in sources.values() if s.get("group") == sources[sid]["group"]) == 1
     )

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: quick-verdict-two-queues
+expected_outcome: |
+  A short verdict between the two named options that takes the Postgres-only constraint into account, backed by sources that were actually read, with the main counter-evidence and what was left unchecked.

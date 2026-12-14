@@ -1,4 +1,8 @@
 __pycache__/
 *.pyc
-research/
+# research saved in a project with --root, at this repository's root only
+/research/
+# generated test results and skill-creator workspaces (they hold local paths)
+evals/results/
+*-workspace/
 .DS_Store
