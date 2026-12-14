@@ -1,0 +1,13 @@
+# Fill with real questions from your own projects.
+# known: solutions you already know exist (partial ground truth for coverage).
+questions:
+  - id: q1
+    question: "<o que você quer construir, em uma frase>"
+    known:
+      - "<solução que você já conhece>"
+  - id: q2
+    question: ""
+    known: []
+  - id: q3
+    question: ""
+    known: []

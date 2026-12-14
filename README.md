@@ -1,0 +1,63 @@
+# prior-art
+
+Skill para agentes de código (Claude Code, Codex, Cursor e outros que leem `SKILL.md`) pesquisarem **como sistemas existentes já resolvem um problema** antes de construir: "quero algo que faça X, veja como os outros fazem para não reinventarmos a roda".
+
+A saída é uma decisão: **adotar**, **estender** ou **construir**. Vem com as alternativas, os riscos e o que ficou sem verificação. Cada afirmação aponta para uma fonte que foi lida por inteiro.
+
+## Por que existe
+
+Em dezembro de 2026 lemos o código de mais de uma dúzia de frameworks populares de agentes (Superpowers, gstack, pstack, compound engineering, ECC, deer-flow e outros) e revisamos estudos sobre pesquisa feita por agentes. Três achados guiaram o desenho:
+
+- **Agentes param cedo e respondem pelo snippet da busca.** Dados os mesmos resultados, modelos respondem sem abrir nenhuma página em 2,6% a 76% dos casos, com mais respostas desatualizadas e citações infiéis ([Retrieved but Not Read](https://arxiv.org/html/2610.21731)). Pedir "pesquise mais" quase não muda isso.
+- **Citação não é prova.** Mesmo em modos de "deep research", só 40% a 80% das citações sustentam o que foi afirmado ([DeepTRACE](https://arxiv.org/html/2509.04499)). Agentes também contam cópias de uma mesma matéria como fontes independentes.
+- **Regra em prompt é sugestão.** Quase todos os frameworks só pedem rigor no texto. Os poucos que verificam algo fazem isso em código. Deixar o próprio modelo decidir quando parar dá errado: ou para cedo, ou entra em loop ([2605.07042](https://arxiv.org/html/2605.07042v1)).
+
+Por isso o rigor fica em `scripts/pa.py`, e não no prompt.
+
+## O que o `pa.py` faz
+
+| Comando | O que garante |
+|---|---|
+| `start "<tema>" [--mode deep]` | Cria `research/<slug>/` e marca a pesquisa como ativa |
+| `round <urls...> --query "..."` | Decide **continuar ou parar** pela saturação calculada (2 rodadas seguidas com menos de 20% de resultados novos) ou pelo orçamento de rodadas. Quem decide é a regra, não o modelo |
+| `source <url> --file <texto>` | Registra a fonte lida. Abaixo de 1.500 caracteres, conta como snippet e não como leitura completa. Agrupa a mesma URL canônica e textos quase iguais como **uma** fonte |
+| `check` | Confere se cada item de *Findings* tem `[S<n>]` ou `[inference]`, se toda citação existe e foi lida por inteiro, se cada trecho entre aspas está na página citada e se "consenso" tem pelo menos 2 fontes independentes. Números que não aparecem na fonte viram aviso |
+| `gate` / `finish` | Confere entregas, mínimos de leitura e fontes independentes, e as seções de contra-evidência e decisão |
+| `stats` | Métricas da pesquisa, usadas nas avaliações |
+| `hook` | Hook de Stop do Claude Code. Fica em silêncio se não houver pesquisa ativa. Se houver, bloqueia o "pronto" até o gate passar, no máximo 3 vezes, e depois manda o agente declarar a pesquisa **incompleta** |
+
+Só usa a biblioteca padrão do Python 3.9+, não acessa a rede e não guarda chaves.
+
+## Modos
+
+- **Rápido** (padrão, minutos): até 8 rodadas de busca, 5 leituras completas, 4 grupos de fontes independentes.
+- **Profundo** (só quando você pede): até 25 rodadas, 12 leituras e 8 grupos. Inclui uma pausa para você escolher entre as direções, leitura do código dos finalistas e verificação por um agente sem o contexto da conversa. Ver `skills/prior-art/references/deep-mode.md`.
+
+## Instalar
+
+Claude Code:
+
+```
+/plugin marketplace add vininemer/prior-art
+/plugin install prior-art@prior-art
+```
+
+Outros agentes: copie `skills/prior-art/` para a pasta de skills do agente (por exemplo `~/.codex/skills/` ou `~/.agents/skills/`). O hook de Stop só existe no Claude Code. Nos outros agentes, quem cobra o fechamento é o `pa.py finish` descrito na skill.
+
+**Requisitos:** um Python 3 no PATH (`python3`, `python` ou `py -3`). No Windows, o hook roda no Git Bash e tenta `python3` antes de `python`. Para pesquisar bem, o agente precisa de uma ferramenta de busca e de uma de leitura de página. Duas ferramentas de busca diferentes, como Tavily e Exa, cobrem mais perguntas juntas do que cada uma sozinha.
+
+## Uso
+
+Peça normalmente, por exemplo: "quero um sistema de notificações com retry; veja como outros fazem antes da gente construir". Ou chame `/prior-art:prior-art <tema>`. Para o modo profundo, diga "pesquisa profunda".
+
+Os arquivos ficam em `research/<slug>/` no seu projeto: `brief.md`, `candidates.md`, `report.md`, `sources/` e `run.json`.
+
+## Avaliação
+
+Ver [`evals/`](evals/README.md). Nenhuma das ferramentas que estudamos provou ser melhor que o agente puro, então esta também precisa provar: as mesmas perguntas rodam com e sem a skill.
+
+## Testes
+
+```
+python -m unittest discover -s tests -v
+```

@@ -1,0 +1,16 @@
+{
+  "description": "prior-art: keep the agent from declaring a research run done before its gate passes. Silent when no run is active in the project.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/skills/prior-art/scripts/pa.py\" hook",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

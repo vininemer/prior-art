@@ -1,0 +1,497 @@
+#!/usr/bin/env python3
+"""prior-art: mechanical checks for an agent's "how do existing systems solve X" research.
+
+The skill (SKILL.md) tells the agent *what* to do. This script enforces the parts
+that prompt text alone does not reliably get followed: when to stop searching,
+which sources were actually read in full, which sources are copies of each other,
+and whether every claim in the report points at something that was read.
+
+Stdlib only. Run with any Python 3.9+.
+
+Run directory layout (created by `start`):
+    research/<slug>/run.json        state: mode, budgets, rounds, sources, hook blocks
+    research/<slug>/sources/S<n>.md full text of each source read
+    research/<slug>/brief.md        written by the agent
+    research/<slug>/candidates.md   written by the agent
+    research/<slug>/report.md       written by the agent
+    research/.active                slug of the run in progress (read by the Stop hook)
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import hashlib
+import json
+import os
+import re
+import sys
+import unicodedata
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+MODES = {
+    # rounds: max search rounds; min_rounds: rounds before saturation may stop;
+    # min_full_reads: sources read in full required by the gate;
+    # min_groups: independent source groups required by the gate.
+    "fast": {"rounds": 8, "min_rounds": 3, "min_full_reads": 5, "min_groups": 4},
+    "deep": {"rounds": 25, "min_rounds": 6, "min_full_reads": 12, "min_groups": 8},
+}
+SATURATION_RATIO = 0.2       # a round adding < 20% new results counts as stale
+SATURATION_STREAK = 2        # this many stale rounds in a row -> stop
+FULL_READ_MIN_CHARS = 1500   # below this a "read" is treated as a snippet
+NEAR_DUP_JACCARD = 0.7       # body similarity at/above this = same source group
+MAX_HOOK_BLOCKS = 3          # Stop-hook blocks per run before letting the agent stop
+
+TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|ref$|ref_src$|mc_|igshid$|si$)")
+CITE_RE = re.compile(r"\[(S\d+(?:\s*,\s*S\d+)*)\]")
+INFERENCE_RE = re.compile(r"\[(inference|inferência|inferencia|unverified|não verificado|nao verificado)\]", re.I)
+QUOTE_RE = re.compile(r"[\"“”]([^\"“”]{25,}?)[\"“”]")
+NUMBER_RE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?%?")
+CONSENSUS_RE = re.compile(r"\b(consensus|consenso|widely agreed|amplamente aceito|todos concordam)\b", re.I)
+EXEMPT_SECTIONS = re.compile(
+    r"(assumption|premissa|next step|próximo|proximo|open question|pergunta|unknown|not verified|unverified|não verificado|nao verificado"
+    r"|direction|direç|direc|option|opç|opc|method|método|metodo|sources?|fontes?)",
+    re.I,
+)
+COUNTER_SECTION = re.compile(r"^#+\s.*(counter|contra|against|riscos?|risks?|limita)", re.I | re.M)
+DECISION_SECTION = re.compile(r"^#+\s.*(decision|decisão|decisao|recommend|recomend)", re.I | re.M)
+
+
+# ---------------------------------------------------------------- helpers
+
+def _now() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _out(obj) -> None:
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+
+
+def _root(args) -> Path:
+    return Path(getattr(args, "root", None) or os.getcwd()) / "research"
+
+
+def _run_dir(args, slug: str | None = None) -> Path:
+    root = _root(args)
+    slug = slug or getattr(args, "slug", None)
+    if not slug:
+        active = root / ".active"
+        if not active.exists():
+            sys.exit("no active run: pass --slug or run `start` first")
+        slug = active.read_text(encoding="utf-8").strip()
+    d = root / slug
+    if not (d / "run.json").exists():
+        sys.exit(f"run not found: {d}")
+    return d
+
+
+def _load(d: Path) -> dict:
+    return json.loads((d / "run.json").read_text(encoding="utf-8"))
+
+
+def _save(d: Path, state: dict) -> None:
+    tmp = d / "run.json.tmp"
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(d / "run.json")
+
+
+def canonical_url(url: str) -> str:
+    """Lower-case host, drop www/scheme/fragment/tracking params/trailing slash."""
+    url = url.strip()
+    if "://" not in url:
+        url = "https://" + url
+    p = urlsplit(url)
+    host = (p.hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    if host in ("m.youtube.com", "youtu.be"):
+        host = "youtube.com"
+    query = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=False) if not TRACKING_PARAMS.match(k)]
+    path = p.path.rstrip("/") or ""
+    return urlunsplit(("", host, path, urlencode(sorted(query)), "")).lstrip("/")
+
+
+def _normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).lower()
+    text = text.replace("“", '"').replace("”", '"').replace("’", "'").replace("‘", "'")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _shingles(text: str, k: int = 5) -> set[str]:
+    words = re.findall(r"\w+", _normalize(text))
+    if len(words) < k:
+        return {" ".join(words)} if words else set()
+    return {" ".join(words[i : i + k]) for i in range(len(words) - k + 1)}
+
+
+def jaccard(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def _slugify(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    text = re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()
+    return text[:60] or "run"
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_start(args) -> None:
+    root = _root(args)
+    slug = _slugify(args.topic)
+    d = root / slug
+    if (d / "run.json").exists() and not args.force:
+        sys.exit(f"run already exists: {d} (use --force to restart it)")
+    (d / "sources").mkdir(parents=True, exist_ok=True)
+    state = {
+        "topic": args.topic,
+        "slug": slug,
+        "mode": args.mode,
+        "budget": MODES[args.mode],
+        "started_at": _now(),
+        "finished_at": None,
+        "rounds": [],
+        "seen_urls": [],
+        "sources": {},
+        "hook_blocks": 0,
+    }
+    _save(d, state)
+    (root / ".active").write_text(slug, encoding="utf-8")
+    _out({"run_dir": str(d), "slug": slug, "mode": args.mode, "budget": MODES[args.mode]})
+
+
+def _parse_urls(values: list[str], from_stdin: bool) -> list[str]:
+    raw = list(values or [])
+    if from_stdin:
+        raw += sys.stdin.read().split()
+    return [u for u in raw if re.match(r"^(https?://)?[\w.-]+\.[a-z]{2,}", u, re.I)]
+
+
+def cmd_round(args) -> None:
+    """Log one search round (the result URLs it returned) and decide continue/stop."""
+    d = _run_dir(args)
+    state = _load(d)
+    urls = _parse_urls(args.urls, args.stdin)
+    seen = set(state["seen_urls"])
+    canon = [canonical_url(u) for u in urls]
+    unique = list(dict.fromkeys(canon))
+    new = [u for u in unique if u not in seen]
+    ratio = (len(new) / len(unique)) if unique else 0.0
+    state["seen_urls"] = sorted(seen | set(unique))
+    state["rounds"].append(
+        {"at": _now(), "queries": args.query or [], "results": len(unique), "new": len(new), "ratio": round(ratio, 3)}
+    )
+    budget = state["budget"]
+    n = len(state["rounds"])
+    stale_streak = 0
+    for r in reversed(state["rounds"]):
+        if r["ratio"] < SATURATION_RATIO:
+            stale_streak += 1
+        else:
+            break
+    if n >= budget["rounds"]:
+        decision, reason = "stop", f"round budget reached ({n}/{budget['rounds']})"
+    elif n >= budget["min_rounds"] and stale_streak >= SATURATION_STREAK:
+        decision, reason = "stop", f"saturated: {stale_streak} rounds in a row added <{int(SATURATION_RATIO*100)}% new results"
+    else:
+        decision, reason = "continue", f"round {n}: {len(new)}/{len(unique)} new results"
+    _save(d, state)
+    _out({"decision": decision, "reason": reason, "round": n, "new": len(new), "results": len(unique)})
+
+
+def _group_sources(sources: dict) -> dict[str, str]:
+    """Union-find over sources: same canonical URL or near-duplicate body -> same group."""
+    ids = sorted(sources, key=lambda s: int(s[1:]))
+    parent = {s: s for s in ids}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb, key=lambda s: int(s[1:]))] = min(ra, rb, key=lambda s: int(s[1:]))
+
+    shingles = {s: set(sources[s].get("_shingles", [])) for s in ids}
+    for i, a in enumerate(ids):
+        for b in ids[i + 1 :]:
+            if sources[a]["canonical"] == sources[b]["canonical"]:
+                union(a, b)
+            elif jaccard(shingles[a], shingles[b]) >= NEAR_DUP_JACCARD:
+                union(a, b)
+    return {s: find(s) for s in ids}
+
+
+def cmd_source(args) -> None:
+    """Register a source the agent read. Full text comes from --file or stdin."""
+    d = _run_dir(args)
+    state = _load(d)
+    if args.file:
+        text = Path(args.file).read_text(encoding="utf-8", errors="replace")
+    else:
+        text = sys.stdin.read()
+    sid = f"S{len(state['sources']) + 1}"
+    canon = canonical_url(args.url)
+    (d / "sources" / f"{sid}.md").write_text(
+        f"<!-- {args.url} | fetched {_now()} -->\n\n{text}", encoding="utf-8"
+    )
+    chars = len(text.strip())
+    entry = {
+        "url": args.url,
+        "canonical": canon,
+        "title": args.title or "",
+        "kind": args.kind,
+        "published": args.date or "",
+        "chars": chars,
+        "full_read": chars >= FULL_READ_MIN_CHARS,
+        "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "_shingles": sorted(_shingles(text))[:4000],
+    }
+    state["sources"][sid] = entry
+    groups = _group_sources(state["sources"])
+    for s, g in groups.items():
+        state["sources"][s]["group"] = g
+    _save(d, state)
+    dup_of = [s for s, g in groups.items() if g == groups[sid] and s != sid]
+    msg = {"id": sid, "full_read": entry["full_read"], "chars": chars, "group": groups[sid]}
+    if dup_of:
+        msg["same_source_as"] = dup_of
+        msg["note"] = "counts as ONE source with these for corroboration"
+    if not entry["full_read"]:
+        msg["warning"] = f"under {FULL_READ_MIN_CHARS} chars: treated as a snippet, not a full read. Fetch the full page."
+    _out(msg)
+
+
+def _sections(md: str):
+    """Yield (heading, line_no, line) for every line, tracking the current heading."""
+    heading = ""
+    for i, line in enumerate(md.splitlines(), 1):
+        if re.match(r"^#{1,6}\s", line):
+            heading = line
+            continue
+        yield heading, i, line
+
+
+def check_report(d: Path, state: dict) -> dict:
+    report = d / "report.md"
+    errors, warnings = [], []
+    if not report.exists():
+        return {"errors": ["report.md missing"], "warnings": [], "claims": 0, "cited": 0}
+    md = report.read_text(encoding="utf-8")
+    sources = state["sources"]
+    texts = {}
+    for sid in sources:
+        p = d / "sources" / f"{sid}.md"
+        texts[sid] = _normalize(p.read_text(encoding="utf-8")) if p.exists() else ""
+    claims = cited = 0
+    cited_ids: set[str] = set()
+    for heading, ln, line in _sections(md):
+        stripped = line.strip()
+        if not re.match(r"^([-*+]|\d+[.)])\s+\S", stripped):
+            continue  # only list items are treated as claims
+        if EXEMPT_SECTIONS.search(heading):
+            continue
+        claims += 1
+        cites = CITE_RE.findall(stripped)
+        if not cites:
+            if not INFERENCE_RE.search(stripped):
+                errors.append(f"L{ln}: claim without citation or [inference] tag: {stripped[:90]}")
+            continue
+        cited += 1
+        ids = [s.strip() for c in cites for s in c.split(",")]
+        cited_ids.update(ids)
+        unknown = [s for s in ids if s not in sources]
+        if unknown:
+            errors.append(f"L{ln}: cites unknown source(s) {unknown}")
+            continue
+        snippet_only = [s for s in ids if not sources[s]["full_read"]]
+        if snippet_only and len(snippet_only) == len(ids):
+            errors.append(f"L{ln}: only cites sources not read in full {snippet_only}")
+        body = _normalize(stripped)
+        for q in QUOTE_RE.findall(stripped):
+            qn = _normalize(q)
+            if not any(qn in texts[s] for s in ids):
+                errors.append(f"L{ln}: quote not found in cited source(s) {ids}: \"{q[:60]}\"")
+        for num in NUMBER_RE.findall(re.sub(CITE_RE, "", stripped)):
+            plain = num.rstrip("%")
+            if len(plain.replace(".", "").replace(",", "")) < 2:
+                continue  # skip single digits like list counts
+            if not any(plain in texts[s] or plain.replace(",", ".") in texts[s] for s in ids):
+                warnings.append(f"L{ln}: number {num} not found in cited source(s) {ids}")
+        groups = {sources[s]["group"] for s in ids}
+        if CONSENSUS_RE.search(body) and len(groups) < 2:
+            errors.append(f"L{ln}: says consensus but cites only one independent source group")
+    if not COUNTER_SECTION.search(md):
+        errors.append("report has no counter-evidence / risks section (heading with 'counter'/'contra'/'risks')")
+    if not DECISION_SECTION.search(md):
+        errors.append("report has no decision / recommendation section")
+    single = sum(
+        1 for sid in cited_ids if sid in sources and sum(1 for s in sources.values() if s.get("group") == sources[sid]["group"]) == 1
+    )
+    return {"errors": errors, "warnings": warnings, "claims": claims, "cited": cited, "sources_cited": len(cited_ids), "single_group_sources_cited": single}
+
+
+def gate(d: Path, state: dict) -> dict:
+    b = state["budget"]
+    problems = []
+    for f in ("brief.md", "candidates.md", "report.md"):
+        if not (d / f).exists():
+            problems.append(f"{f} missing")
+    full = [s for s, v in state["sources"].items() if v["full_read"]]
+    groups = {state["sources"][s]["group"] for s in full}
+    if len(full) < b["min_full_reads"]:
+        problems.append(f"only {len(full)} sources read in full (need {b['min_full_reads']} for {state['mode']} mode)")
+    if len(groups) < b["min_groups"]:
+        problems.append(f"only {len(groups)} independent source groups (need {b['min_groups']})")
+    if not state["rounds"]:
+        problems.append("no search rounds logged (use `round` after each search batch)")
+    rep = check_report(d, state)
+    problems += [e for e in rep["errors"] if e not in problems]
+    return {"pass": not problems, "problems": problems, "warnings": rep["warnings"], "report": {k: v for k, v in rep.items() if k not in ("errors", "warnings")}}
+
+
+def cmd_check(args) -> None:
+    d = _run_dir(args)
+    _out(check_report(d, _load(d)))
+
+
+def cmd_gate(args) -> None:
+    d = _run_dir(args)
+    res = gate(d, _load(d))
+    _out(res)
+    sys.exit(0 if res["pass"] else 1)
+
+
+def cmd_finish(args) -> None:
+    d = _run_dir(args)
+    state = _load(d)
+    res = gate(d, state)
+    if not res["pass"] and not args.incomplete:
+        _out(res)
+        sys.exit(1)
+    state["finished_at"] = _now()
+    state["status"] = "complete" if res["pass"] else "incomplete"
+    _save(d, state)
+    active = _root(args) / ".active"
+    if active.exists() and active.read_text(encoding="utf-8").strip() == state["slug"]:
+        active.unlink()
+    _out({"status": state["status"], "problems": res["problems"], "stats": _stats(state)})
+
+
+def _stats(state: dict) -> dict:
+    full = [v for v in state["sources"].values() if v["full_read"]]
+    start = _dt.datetime.fromisoformat(state["started_at"])
+    end = _dt.datetime.fromisoformat(state["finished_at"]) if state.get("finished_at") else _dt.datetime.now(_dt.timezone.utc)
+    return {
+        "mode": state["mode"],
+        "minutes": round((end - start).total_seconds() / 60, 1),
+        "rounds": len(state["rounds"]),
+        "unique_results_seen": len(state["seen_urls"]),
+        "sources_registered": len(state["sources"]),
+        "sources_read_in_full": len(full),
+        "independent_groups": len({v["group"] for v in full}),
+        "hook_blocks": state.get("hook_blocks", 0),
+    }
+
+
+def cmd_stats(args) -> None:
+    d = _run_dir(args)
+    state = _load(d)
+    out = _stats(state)
+    if (d / "report.md").exists():
+        rep = check_report(d, state)
+        out["claims"] = rep["claims"]
+        out["claims_cited"] = rep["cited"]
+        out["check_errors"] = len(rep["errors"])
+        out["check_warnings"] = len(rep["warnings"])
+    _out(out)
+
+
+def cmd_hook(args) -> None:
+    """Claude Code Stop hook. Silent unless a prior-art run is active in this project."""
+    try:
+        payload = json.loads(sys.stdin.read() or "{}")
+    except json.JSONDecodeError:
+        payload = {}
+    cwd = payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    root = Path(cwd) / "research"
+    active = root / ".active"
+    if not active.exists():
+        return
+    d = root / active.read_text(encoding="utf-8").strip()
+    if not (d / "run.json").exists():
+        return
+    state = _load(d)
+    res = gate(d, state)
+    if res["pass"]:
+        return
+    if state.get("hook_blocks", 0) >= MAX_HOOK_BLOCKS:
+        # Let the agent stop, but make the gap visible instead of looping forever.
+        sys.stdout.write(json.dumps({
+            "hookSpecificOutput": {"hookEventName": "Stop", "additionalContext":
+                f"prior-art gate still failing after {MAX_HOOK_BLOCKS} attempts. Tell the user the research is INCOMPLETE and list: "
+                + "; ".join(res["problems"][:8])}
+        }))
+        return
+    state["hook_blocks"] = state.get("hook_blocks", 0) + 1
+    _save(d, state)
+    reason = (
+        f"prior-art run '{state['slug']}' is not done (gate attempt {state['hook_blocks']}/{MAX_HOOK_BLOCKS}). Fix these, then run "
+        f"`pa.py finish`: " + "; ".join(res["problems"][:10])
+    )
+    sys.stdout.write(json.dumps({"decision": "block", "reason": reason}))
+
+
+# ---------------------------------------------------------------- cli
+
+def main(argv=None) -> None:
+    p = argparse.ArgumentParser(prog="pa.py", description=__doc__.split("\n")[0])
+    p.add_argument("--root", help="project dir that holds research/ (default: cwd)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("start", help="create a run and mark it active")
+    s.add_argument("topic")
+    s.add_argument("--mode", choices=MODES, default="fast")
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(fn=cmd_start)
+
+    s = sub.add_parser("round", help="log a search round's result URLs; prints continue/stop")
+    s.add_argument("urls", nargs="*")
+    s.add_argument("--query", action="append", help="query text (repeatable)")
+    s.add_argument("--stdin", action="store_true", help="also read whitespace-separated URLs from stdin")
+    s.add_argument("--slug")
+    s.set_defaults(fn=cmd_round)
+
+    s = sub.add_parser("source", help="register a source read in full (text via --file or stdin)")
+    s.add_argument("url")
+    s.add_argument("--file")
+    s.add_argument("--title")
+    s.add_argument("--date", help="publication date if known")
+    s.add_argument("--kind", default="web", choices=["web", "code", "docs", "paper", "issue", "discussion", "vendor"])
+    s.add_argument("--slug")
+    s.set_defaults(fn=cmd_source)
+
+    for name, fn, hlp in (("check", cmd_check, "check report.md citations"), ("gate", cmd_gate, "full done-check"), ("stats", cmd_stats, "run metrics for evals")):
+        s = sub.add_parser(name, help=hlp)
+        s.add_argument("--slug")
+        s.set_defaults(fn=fn)
+
+    s = sub.add_parser("finish", help="run the gate; on pass, close the run")
+    s.add_argument("--slug")
+    s.add_argument("--incomplete", action="store_true", help="close even if the gate fails (status=incomplete)")
+    s.set_defaults(fn=cmd_finish)
+
+    s = sub.add_parser("hook", help="Claude Code Stop hook entry point (reads hook JSON on stdin)")
+    s.set_defaults(fn=cmd_hook)
+
+    args = p.parse_args(argv)
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

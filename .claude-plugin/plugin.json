@@ -1,0 +1,7 @@
+{
+  "name": "prior-art",
+  "version": "0.1.0",
+  "description": "Prior-art research before building: how existing systems solve X, read for real, with mechanical checks for stopping, full reads, source independence and citations.",
+  "author": { "name": "vininemer" },
+  "license": "UNLICENSED"
+}

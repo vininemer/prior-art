@@ -1,0 +1,12 @@
+{
+  "name": "prior-art",
+  "owner": { "name": "vininemer" },
+  "description": "Prior-art research for coding agents: how existing systems solve X, before building.",
+  "plugins": [
+    {
+      "name": "prior-art",
+      "source": "./",
+      "description": "Prior-art research before building, fast by default, deep on request."
+    }
+  ]
+}
