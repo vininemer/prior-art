@@ -19,14 +19,14 @@ Write `brief.md`, `candidates.md`, `report.md` and your reply in the user's lang
 
 3. **Vocabulary.** The user's words are rarely the field's words. List 3-6 domain terms for the problem (pattern names, standard names, product category names), each backed by one source showing the field uses it that way. Keep the user's own phrasing as one query too. Add a `Search terms` section to `brief.md`. Done when each term has its source.
 
-4. **Landscape.** Search these lanes, using both the user's phrasing and the domain terms:
-   - libraries and packages (registries, GitHub: stars, last push, license; `gh search repos` when available)
-   - open-source systems that implement it
-   - products and SaaS (docs, pricing)
-   - engineering write-ups: postmortems, design docs, papers, talks
-   - practitioner discussion: issue trackers, HN, Reddit
+4. **Landscape.** Search every lane, using both the user's phrasing and the domain terms:
+   - `libraries`: libraries and packages (registries, GitHub: stars, last push, license; `gh search repos` when available)
+   - `oss`: open-source systems that implement it
+   - `products`: products and SaaS (docs, pricing)
+   - `build`: how to build it yourself: architecture patterns, design docs, system-design write-ups, postmortems, papers. This lane is what the user needs if every candidate falls short, so cover the core mechanisms the brief names (for example, for retries: idempotency, outbox, dead-letter queues).
+   - `discussion`: practitioner discussion: issue trackers, HN, Reddit, community posts
 
-   Use two different search tools when both are available (for example Tavily and Exa): they surface different results. Prefer tools that return raw page text over tools that return a model-written summary. Run up to 3 searches per batch in parallel. After each batch: `pa.py round <result urls...> --query "<q>"`. Done when `round` prints `"decision": "stop"`.
+   Use two different search tools when both are available (for example Tavily and Exa): they surface different results. Prefer tools that return raw page text over tools that return a model-written summary. Run up to 3 searches per batch in parallel. After each batch: `pa.py round <result urls...> --lane <lane> --query "<q>" --found "<every solution, project or product named in the results>"`. Name everything the results mention, including ones you expect to drop: the gate fails if a found name is missing from `candidates.md`. Done when `round` prints `"decision": "stop"`.
 
 5. **Candidates.** Write `candidates.md`: one row per candidate with name, link, what it does, fit to the brief, health (activity in the last 12 months, more than one maintainer, license, open issues and how long they stay open), known adopters. Pick 3 finalists and give one line per dropped candidate saying why. Done when every candidate has a fit verdict.
 

@@ -19,10 +19,10 @@ Por isso o rigor fica em `scripts/pa.py`, e não no prompt.
 | Comando | O que garante |
 |---|---|
 | `start "<tema>" [--mode deep]` | Cria `research/<slug>/` e marca a pesquisa como ativa |
-| `round <urls...> --query "..."` | Decide **continuar ou parar** pela saturação calculada (2 rodadas seguidas com menos de 20% de resultados novos) ou pelo orçamento de rodadas. Quem decide é a regra, não o modelo |
+| `round <urls...> --lane <frente> --found "<nomes>"` | Decide **continuar ou parar**. Só para quando as 5 frentes (bibliotecas, open source, produtos, como construir, discussões) já foram buscadas e 2 rodadas seguidas não trouxeram nenhuma solução nova, ou quando acaba o orçamento de rodadas. Quem decide é a regra, não o modelo |
 | `source <url> --file <texto>` | Registra a fonte lida. Abaixo de 1.500 caracteres, conta como snippet e não como leitura completa. Agrupa a mesma URL canônica e textos quase iguais como **uma** fonte |
 | `check` | Confere se cada item de *Findings* tem `[S<n>]` ou `[inference]`, se toda citação existe e foi lida por inteiro, se cada trecho entre aspas está na página citada e se "consenso" tem pelo menos 2 fontes independentes. Números que não aparecem na fonte viram aviso |
-| `gate` / `finish` | Confere entregas, mínimos de leitura e fontes independentes, e as seções de contra-evidência e decisão |
+| `gate` / `finish` | Confere entregas, mínimos de leitura e fontes independentes, as 5 frentes de busca, se toda solução encontrada aparece em `candidates.md` (mesmo que descartada) e as seções de contra-evidência e decisão |
 | `stats` | Métricas da pesquisa, usadas nas avaliações |
 | `hook` | Hook de Stop do Claude Code. Fica em silêncio se não houver pesquisa ativa. Se houver, bloqueia o "pronto" até o gate passar, no máximo 3 vezes, e depois manda o agente declarar a pesquisa **incompleta** |
 

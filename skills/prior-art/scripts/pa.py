@@ -36,8 +36,12 @@ MODES = {
     "fast": {"rounds": 8, "min_rounds": 3, "min_full_reads": 5, "min_groups": 4},
     "deep": {"rounds": 25, "min_rounds": 6, "min_full_reads": 12, "min_groups": 8},
 }
-SATURATION_RATIO = 0.2       # a round adding < 20% new results counts as stale
-SATURATION_STREAK = 2        # this many stale rounds in a row -> stop
+SATURATION_RATIO = 0.2       # without --found: a round adding < 20% new result URLs counts as stale
+SATURATION_STREAK = 2        # this many stale rounds in a row (after every lane is covered) -> stop
+# Search lanes. Saturation may only stop the search once every lane has a logged round,
+# and the gate fails while a lane is missing. Lanes differ, so URL novelty alone never
+# saturates across them (eval round 1: ratio ~1.0 on all 16 rounds); candidate novelty does.
+LANES = ("libraries", "oss", "products", "build", "discussion")
 FULL_READ_MIN_CHARS = 1500   # below this a "read" is treated as a snippet
 NEAR_DUP_JACCARD = 0.7       # body similarity at/above this = same source group
 MAX_HOOK_BLOCKS = 3          # Stop-hook blocks per run before letting the agent stop
@@ -169,8 +173,16 @@ def _parse_urls(values: list[str], from_stdin: bool) -> list[str]:
     return [u for u in raw if re.match(r"^(https?://)?[\w.-]+\.[a-z]{2,}", u, re.I)]
 
 
+def _norm_name(n: str) -> str:
+    return n.strip().strip("`*").lower()
+
+
 def cmd_round(args) -> None:
-    """Log one search round (the result URLs it returned) and decide continue/stop."""
+    """Log one search round and decide continue/stop.
+
+    A round is stale when it names no candidate not seen before (--found), or, if
+    --found is not given, when under SATURATION_RATIO of its result URLs are new.
+    """
     d = _run_dir(args)
     state = _load(d)
     urls = _parse_urls(args.urls, args.stdin)
@@ -180,25 +192,48 @@ def cmd_round(args) -> None:
     new = [u for u in unique if u not in seen]
     ratio = (len(new) / len(unique)) if unique else 0.0
     state["seen_urls"] = sorted(seen | set(unique))
+    found = [n for f in (args.found or []) for n in f.split(",") if n.strip()]
+    known = state.setdefault("found", [])
+    known_norm = {_norm_name(k) for k in known}
+    new_found = []
+    for n in found:
+        if _norm_name(n) not in known_norm:
+            known_norm.add(_norm_name(n))
+            known.append(n.strip())
+            new_found.append(n.strip())
+    stale = (not new_found) if args.found is not None else (ratio < SATURATION_RATIO)
     state["rounds"].append(
-        {"at": _now(), "queries": args.query or [], "results": len(unique), "new": len(new), "ratio": round(ratio, 3)}
+        {"at": _now(), "lane": args.lane, "queries": args.query or [], "results": len(unique), "new": len(new),
+         "ratio": round(ratio, 3), "new_candidates": new_found, "stale": stale}
     )
     budget = state["budget"]
     n = len(state["rounds"])
     stale_streak = 0
     for r in reversed(state["rounds"]):
-        if r["ratio"] < SATURATION_RATIO:
+        if r.get("stale", r["ratio"] < SATURATION_RATIO):
             stale_streak += 1
         else:
             break
+    missing = _missing_lanes(state)
     if n >= budget["rounds"]:
         decision, reason = "stop", f"round budget reached ({n}/{budget['rounds']})"
-    elif n >= budget["min_rounds"] and stale_streak >= SATURATION_STREAK:
-        decision, reason = "stop", f"saturated: {stale_streak} rounds in a row added <{int(SATURATION_RATIO*100)}% new results"
+        if missing:
+            reason += f"; lanes never searched (gate will fail): {', '.join(missing)}"
+    elif n >= budget["min_rounds"] and stale_streak >= SATURATION_STREAK and not missing:
+        decision, reason = "stop", f"saturated: {stale_streak} rounds in a row found nothing new"
     else:
-        decision, reason = "continue", f"round {n}: {len(new)}/{len(unique)} new results"
+        decision = "continue"
+        reason = f"round {n}: {len(new_found)} new candidates, {len(new)}/{len(unique)} new results"
+        if missing:
+            reason += f"; lanes still to search: {', '.join(missing)}"
     _save(d, state)
-    _out({"decision": decision, "reason": reason, "round": n, "new": len(new), "results": len(unique)})
+    _out({"decision": decision, "reason": reason, "round": n, "new": len(new), "results": len(unique),
+          "new_candidates": new_found, "lanes_missing": missing})
+
+
+def _missing_lanes(state: dict) -> list[str]:
+    done = {r.get("lane") for r in state["rounds"]}
+    return [l for l in LANES if l not in done]
 
 
 def _group_sources(sources: dict) -> dict[str, str]:
@@ -350,6 +385,15 @@ def gate(d: Path, state: dict) -> dict:
         problems.append(f"only {len(groups)} independent source groups (need {b['min_groups']})")
     if not state["rounds"]:
         problems.append("no search rounds logged (use `round` after each search batch)")
+    missing = _missing_lanes(state)
+    if missing:
+        problems.append(f"lanes never searched: {', '.join(missing)} (use `round --lane`)")
+    if (d / "candidates.md").exists():
+        cand = (d / "candidates.md").read_text(encoding="utf-8").lower()
+        absent = [n for n in state.get("found", [])
+                  if _norm_name(n) not in cand and _norm_name(n).split("/")[-1] not in cand]
+        if absent:
+            problems.append(f"candidates found in search but absent from candidates.md: {', '.join(absent)}")
     rep = check_report(d, state)
     problems += [e for e in rep["errors"] if e not in problems]
     return {"pass": not problems, "problems": problems, "warnings": rep["warnings"], "report": {k: v for k, v in rep.items() if k not in ("errors", "warnings")}}
@@ -392,6 +436,8 @@ def _stats(state: dict) -> dict:
         "minutes": round((end - start).total_seconds() / 60, 1),
         "rounds": len(state["rounds"]),
         "unique_results_seen": len(state["seen_urls"]),
+        "candidates_found": len(state.get("found", [])),
+        "lanes_missing": _missing_lanes(state),
         "sources_registered": len(state["sources"]),
         "sources_read_in_full": len(full),
         "independent_groups": len({v["group"] for v in full}),
@@ -464,6 +510,9 @@ def main(argv=None) -> None:
     s.add_argument("urls", nargs="*")
     s.add_argument("--query", action="append", help="query text (repeatable)")
     s.add_argument("--stdin", action="store_true", help="also read whitespace-separated URLs from stdin")
+    s.add_argument("--lane", choices=LANES, help="which search lane this round covers")
+    s.add_argument("--found", action="append",
+                   help="candidate names seen in these results, comma-separated (repeatable); drives saturation")
     s.add_argument("--slug")
     s.set_defaults(fn=cmd_round)
 

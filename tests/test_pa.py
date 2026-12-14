@@ -52,11 +52,35 @@ class Rounds(unittest.TestCase):
 
     def test_stops_on_saturation_after_min_rounds(self):
         urls = [f"https://site{i}.com/p" for i in range(10)]
-        run(self.root, "round", *urls)
-        run(self.root, "round", *urls[:9], "https://new.com/x")  # 10% new -> stale 1
-        _, out, _ = run(self.root, "round", *urls)  # 0% new -> stale 2, round 3 = min_rounds
+        for lane in ("libraries", "oss", "products"):
+            run(self.root, "round", *urls, "--lane", lane)
+        run(self.root, "round", *urls[:9], "https://new.com/x", "--lane", "build")  # 10% new -> stale
+        _, out, _ = run(self.root, "round", *urls, "--lane", "discussion")  # 0% new -> stale 2, all lanes done
         self.assertEqual(out["decision"], "stop")
         self.assertIn("saturated", out["reason"])
+
+    def test_missing_lanes_block_saturation(self):
+        urls = [f"https://site{i}.com/p" for i in range(10)]
+        for _ in range(4):
+            _, out, _ = run(self.root, "round", *urls, "--lane", "libraries")
+        self.assertEqual(out["decision"], "continue")
+        self.assertIn("build", out["lanes_missing"])
+
+    def test_candidate_novelty_drives_saturation(self):
+        # every round brings new URLs (different lanes), but candidate names stop changing
+        lanes = ["libraries", "oss", "products", "build", "discussion"]
+        found = ["Novu, Knock", "Courier", "novu", "knock,Courier", "Novu"]
+        for i, (lane, f) in enumerate(zip(lanes, found)):
+            _, out, _ = run(self.root, "round", f"https://r{i}.com/a", f"https://r{i}.com/b", "--lane", lane, "--found", f)
+        self.assertEqual(out["decision"], "stop")
+        self.assertIn("saturated", out["reason"])
+
+    def test_new_candidates_keep_going(self):
+        lanes = ["libraries", "oss", "products", "build", "discussion"]
+        for i, lane in enumerate(lanes):
+            _, out, _ = run(self.root, "round", f"https://r{i}.com/a", "--lane", lane, "--found", f"tool{i}")
+        self.assertEqual(out["decision"], "continue")
+        self.assertEqual(out["new_candidates"], ["tool4"])
 
     def test_no_stop_before_min_rounds(self):
         urls = [f"https://site{i}.com/p" for i in range(5)]
@@ -117,7 +141,8 @@ class ReportAndGate(unittest.TestCase):
         ]
         for i, b in enumerate(bodies):
             run(self.root, "source", f"https://s{i}.com/doc", stdin=b)
-        run(self.root, "round", "https://s0.com/doc", "https://s1.com/doc")
+        for lane in ("libraries", "oss", "products", "build", "discussion"):
+            run(self.root, "round", "https://s0.com/doc", "https://s1.com/doc", "--lane", lane)
         (self.d / "brief.md").write_text("# Brief\n", encoding="utf-8")
         (self.d / "candidates.md").write_text("# Candidates\n", encoding="utf-8")
 
@@ -131,6 +156,26 @@ class ReportAndGate(unittest.TestCase):
             "## Not verified\n- throughput numbers\n",
             encoding="utf-8",
         )
+
+    def test_gate_fails_on_missing_lane(self):
+        state = json.loads((self.d / "run.json").read_text(encoding="utf-8"))
+        state["rounds"] = [r for r in state["rounds"] if r["lane"] != "build"]
+        (self.d / "run.json").write_text(json.dumps(state), encoding="utf-8")
+        self.write_report("- Outbox rows are polled [S1]\n")
+        code, out, _ = run(self.root, "gate")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("build" in p for p in out["problems"]))
+
+    def test_gate_fails_when_found_candidate_is_dropped_silently(self):
+        run(self.root, "round", "https://x.com/a", "--lane", "oss", "--found", "garrytan/gstack, Debezium")
+        (self.d / "candidates.md").write_text("# Candidates\n| Debezium | fit |\n", encoding="utf-8")
+        self.write_report("- Outbox rows are polled [S1]\n")
+        code, out, _ = run(self.root, "gate")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("gstack" in p for p in out["problems"]))
+        (self.d / "candidates.md").write_text("# Candidates\n| Debezium | fit |\n| gstack | dropped: no web research |\n", encoding="utf-8")
+        code, out, _ = run(self.root, "gate")
+        self.assertEqual(code, 0, out)
 
     def test_clean_report_passes(self):
         self.write_report(
