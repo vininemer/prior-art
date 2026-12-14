@@ -2,11 +2,11 @@
 
 Read this only when the run was started with `--mode deep`. It changes four steps of the fast flow; everything else stays as in SKILL.md. `pa.py` already raises the budgets (more search rounds, 12 full reads, 8 independent source groups).
 
-## Checkpoint after the landscape (replaces nothing; inserted after step 5)
+## Checkpoint after the landscape (replaces nothing; inserted after step 6)
 
-Show the user the 3 finalists and the 2-3 directions you see, with your recommendation, and wait for their pick before the full reads. Ask through the host's native question tool when it has one (one option per direction, your recommendation first), as in step 2. Deep mode is long; this is the one place where their choice saves the most work.
+Show the user the 3 finalists and the 2-3 directions you see, with your recommendation, and wait for their pick before the full reads. Ask through the host's native question tool when it has one (one option per direction, your recommendation first), as in step 3. Deep mode is long; this is the one place where their choice saves the most work.
 
-## Code reading (extends step 6)
+## Code reading (extends step 7)
 
 For each finalist that is open source:
 
@@ -19,7 +19,7 @@ Fan this out: one subagent per finalist, all with the same questions, each retur
 
 For closed software, investigate observable behaviour with the tools available (for example Craft Anything, or the product's API and docs) and label those findings as observed behaviour.
 
-## Fresh-context verification (inserted before step 8)
+## Fresh-context verification (inserted before step 9)
 
 Dispatch one subagent that has not seen the conversation. Give it only `report.md` and the `sources/` folder. Its job: for each Findings item, confirm the cited source says it, and list items it cannot confirm. When a model from another family is available to you, prefer it for this role: checks from a different model family catch more than self-checks. Apply its corrections, then run the gate.
 

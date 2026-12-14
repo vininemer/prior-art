@@ -16,7 +16,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 # Each lane searches where its kind of answer lives. Code hosts and registries for
 # libraries and open-source systems; forums and issue trackers for practitioner talk.
@@ -167,19 +167,23 @@ def _get_json(url: str) -> dict:
         return json.loads(r.read().decode("utf-8"))
 
 
-def github_health(repo: str) -> dict:
+def _github_api(path: str):
+    """GET a GitHub API path through `gh api` when installed (no 60/hour limit), else the public API."""
     gh = shutil.which("gh")
     try:
         if gh:
-            p = subprocess.run([gh, "api", f"repos/{repo}"], capture_output=True, text=True,
-                               encoding="utf-8", timeout=20)
+            p = subprocess.run([gh, "api", path], capture_output=True, text=True, encoding="utf-8", timeout=30)
             if p.returncode != 0:
-                return {"error": (p.stderr or "gh api failed").strip()[:120]}
-            data = json.loads(p.stdout)
-        else:
-            data = _get_json(f"https://api.github.com/repos/{repo}")
-    except Exception as e:  # network or rate limit: health is a signal, not a requirement
-        return {"error": str(e)[:120]}
+                raise LaneError((p.stderr or "gh api failed").strip()[:200])
+            return json.loads(p.stdout)
+        return _get_json("https://api.github.com/" + path)
+    except LaneError:
+        raise
+    except Exception as e:  # network, rate limit, bad JSON
+        raise LaneError(f"GitHub API: {e}"[:200]) from e
+
+
+def _health(data: dict) -> dict:
     return {
         "stars": data.get("stargazers_count"),
         "pushed": (data.get("pushed_at") or "")[:10],
@@ -188,6 +192,62 @@ def github_health(repo: str) -> dict:
         "open_issues": data.get("open_issues_count"),
         "fork": data.get("fork"),
         "description": (data.get("description") or "")[:160],
+    }
+
+
+def github_health(repo: str) -> dict:
+    try:
+        return _health(_github_api(f"repos/{repo}"))
+    except LaneError as e:  # health is a signal, not a requirement
+        return {"error": str(e)[:120]}
+
+
+def _repo_item(data: dict, relation: str) -> dict:
+    return {
+        "url": data.get("html_url") or f"https://github.com/{data.get('full_name')}",
+        "title": data.get("full_name") or "",
+        "published": (data.get("created_at") or "")[:10],
+        "snippet": (data.get("description") or "")[:300],
+        "repo": data.get("full_name") or "",
+        "relation": relation,
+        "health": _health(data),
+    }
+
+
+def find_variants(name: str, repo: str | None = None, host: str | None = None,
+                  max_results: int = MAX_RESULTS) -> dict:
+    """Versions of a named tool: repositories that name it (ports, adaptations) and forks of its repo.
+
+    A port to another host is usually a new repository, not a GitHub fork, so the name search
+    matters more than the fork list. With --host, repositories naming both come first.
+    """
+    items: dict[str, dict] = {}
+    queries = ([f"{name} {host}"] if host else []) + [name]
+    for q in queries:
+        path = f"search/repositories?q={quote(q + ' in:name,description,readme')}&sort=stars&per_page={max_results}"
+        for r in _github_api(path).get("items") or []:
+            if r.get("full_name") and r["full_name"] != repo:
+                items.setdefault(r["full_name"], _repo_item(r, f"names '{q}'"))
+    if repo:
+        forks = _github_api(f"repos/{repo}/forks?sort=stargazers&per_page=100") or []
+        # A fork's pushed_at starts at its parent's last push, before the fork existed;
+        # a later push means someone changed it.
+        changed = [f for f in forks if (f.get("pushed_at") or "") > (f.get("created_at") or "")]
+        changed.sort(key=lambda f: (f.get("stargazers_count") or 0, f.get("pushed_at") or ""), reverse=True)
+        for f in changed[:max_results]:
+            items.setdefault(f["full_name"], _repo_item(f, f"fork of {repo}, changed after forking"))
+        unchanged = len(forks) - len(changed)
+    else:
+        unchanged = 0
+    results = list(items.values())
+    return {
+        "query": " | ".join(queries) + (f" | forks of {repo}" if repo else ""),
+        "lane": "oss",
+        "similar_to": None,
+        "results": results,
+        "dropped": [{"url": "", "why": f"{unchanged} forks with no push after forking"}] if unchanged else [],
+        "repos": [r["repo"] for r in results],
+        "cost_usd": None,
     }
 
 

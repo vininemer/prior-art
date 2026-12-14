@@ -433,3 +433,78 @@ class SearchCommand(unittest.TestCase):
         with mock.patch.object(lanes, "exa_contents", return_value={"text": LONG + " hn"}):
             call(self.root, "read", "https://news.ycombinator.com/item?id=5")
         self.assertEqual(self.state()["sources"]["S2"]["kind"], "discussion")
+
+
+# ---------------------------------------------------------------- run files stay out of the project
+
+import os  # noqa: E402
+
+
+class DefaultRoot(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.project, self.home = base / "project", base / "home"
+        self.project.mkdir()
+        self.env = {**os.environ, "PRIOR_ART_HOME": str(self.home)}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def pa(self, *argv, stdin=None):
+        p = subprocess.run([sys.executable, str(SCRIPT), *argv], input=stdin, capture_output=True, text=True,
+                           encoding="utf-8", cwd=self.project, env=self.env)
+        return p.returncode, p.stdout
+
+    def test_start_writes_nothing_in_the_project(self):
+        _, out = self.pa("start", "Outbox pattern")
+        run_dir = Path(json.loads(out)["run_dir"])
+        self.assertEqual(list(self.project.iterdir()), [])
+        self.assertTrue((run_dir / "run.json").exists())
+        self.assertEqual(run_dir.parents[1], self.home / "runs")
+
+    def test_hook_finds_the_run_outside_the_project(self):
+        self.pa("start", "Outbox pattern")
+        payload = json.dumps({"cwd": str(self.project), "hook_event_name": "Stop"})
+        _, out = self.pa("hook", stdin=payload)
+        self.assertEqual(json.loads(out)["decision"], "block")
+
+    def test_root_flag_still_saves_in_the_project(self):
+        self.pa("--root", str(self.project), "start", "Outbox pattern")
+        self.assertTrue((self.project / "research" / "outbox-pattern" / "run.json").exists())
+
+
+# ---------------------------------------------------------------- variants of a named tool (GitHub mocked)
+
+def _gh_repo(name, stars, created="2026-01-01T00:00:00Z", pushed="2026-06-01T00:00:00Z", desc=""):
+    return {"full_name": name, "html_url": f"https://github.com/{name}", "stargazers_count": stars,
+            "created_at": created, "pushed_at": pushed, "description": desc}
+
+
+class Variants(unittest.TestCase):
+    def fake_api(self, path):
+        if path.startswith("search/repositories"):
+            if "t3" in path:
+                return {"items": [_gh_repo("chhoumann/t3-pstack", 40, desc="pstack for T3 Code")]}
+            return {"items": [_gh_repo("someone/pstack-claude", 90), _gh_repo("chhoumann/t3-pstack", 40)]}
+        if path.startswith("repos/cursor/plugins/forks"):
+            return [_gh_repo("a/plugins", 5),  # pushed after forking: changed
+                    _gh_repo("b/plugins", 9, created="2026-07-01T00:00:00Z", pushed="2026-06-01T00:00:00Z")]
+        raise AssertionError(path)
+
+    def test_host_matches_first_and_unchanged_forks_dropped(self):
+        with mock.patch.object(lanes, "_github_api", side_effect=self.fake_api):
+            res = lanes.find_variants("pstack", repo="cursor/plugins", host="t3")
+        self.assertEqual(res["repos"], ["chhoumann/t3-pstack", "someone/pstack-claude", "a/plugins"])
+        self.assertIn("fork of cursor/plugins", res["results"][2]["relation"])
+        self.assertIn("1 forks", res["dropped"][0]["why"])
+
+    def test_round_logs_variants_as_candidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            call(tmp, "start", "pstack for t3")
+            with mock.patch.object(lanes, "_github_api", side_effect=self.fake_api):
+                code, _ = call(tmp, "variants", "pstack", "--repo", "https://github.com/cursor/plugins", "--host", "t3")
+            self.assertEqual(code, 0)
+            _, out = call(tmp, "round")
+        self.assertIn("chhoumann/t3-pstack", out["new_candidates"])
+        self.assertNotIn("oss", out["lanes_missing"])

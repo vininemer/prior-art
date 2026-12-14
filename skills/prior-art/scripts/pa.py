@@ -8,14 +8,20 @@ and whether every claim in the report points at something that was read.
 
 Stdlib only. Run with any Python 3.9+.
 
-Run directory layout (created by `start`):
-    research/<slug>/run.json        state: mode, budgets, rounds, sources, hook blocks
-    research/<slug>/sources/S<n>.md full text of each source read
-    research/<slug>/searches/<n>.json full results of each `search` call
-    research/<slug>/brief.md        written by the agent
-    research/<slug>/candidates.md   written by the agent
-    research/<slug>/report.md       written by the agent
-    research/.active                slug of the run in progress (read by the Stop hook)
+Run files are working files, not deliverables: the answer goes in the chat. By default
+they live outside the project, in $PRIOR_ART_HOME (default ~/.prior-art) under
+runs/<project-key>/, so a research run never adds files to the user's repository.
+`--root <project dir>` keeps them in <project dir>/research/ instead, for when the user
+asks to save the research in the project.
+
+Run directory layout (created by `start`), under that root:
+    <slug>/run.json        state: mode, budgets, rounds, sources, hook blocks
+    <slug>/sources/S<n>.md full text of each source read
+    <slug>/searches/<n>.json full results of each `search` call
+    <slug>/brief.md        written by the agent
+    <slug>/candidates.md   written by the agent
+    <slug>/report.md       written by the agent (checked by the gate; its content goes in the reply)
+    .active                slug of the run in progress (read by the Stop hook)
 """
 from __future__ import annotations
 
@@ -75,8 +81,20 @@ def _out(obj) -> None:
     sys.stdout.write(json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
 
 
+def _state_home() -> Path:
+    return Path(os.environ.get("PRIOR_ART_HOME") or Path.home() / ".prior-art")
+
+
+def _default_root(project: Path) -> Path:
+    """Runs for a project, kept outside it: one folder per project path."""
+    resolved = os.path.normcase(str(Path(project).resolve()))
+    key = f"{_slugify(Path(resolved).name)[:40]}-{hashlib.sha1(resolved.encode('utf-8')).hexdigest()[:8]}"
+    return _state_home() / "runs" / key
+
+
 def _root(args) -> Path:
-    return Path(getattr(args, "root", None) or os.getcwd()) / "research"
+    root = getattr(args, "root", None)
+    return Path(root) / "research" if root else _default_root(Path.cwd())
 
 
 def _run_dir(args, slug: str | None = None) -> Path:
@@ -353,18 +371,37 @@ def cmd_search(args) -> None:
     except lanes.LaneError as e:
         _out({"error": str(e), "fallback": "search with your own web tools, then `round <urls> --lane ...`"})
         sys.exit(2)
+    _record_search(d, state, args.lane, res)
+
+
+def _record_search(d: Path, state: dict, lane: str, res: dict) -> None:
+    """Save a search's results; the next `round` logs them."""
     n = len(state.get("searches", [])) + 1
     (d / "searches").mkdir(exist_ok=True)
     (d / "searches" / f"{n}.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     state.setdefault("searches", []).append(
-        {"at": _now(), "lane": args.lane, "query": res["query"], "kept": len(res["results"]),
+        {"at": _now(), "lane": lane, "query": res["query"], "kept": len(res["results"]),
          "dropped": len(res["dropped"]), "cost_usd": res["cost_usd"]})
-    state["pending_search"] = {"lane": args.lane, "query": res["query"],
+    state["pending_search"] = {"lane": lane, "query": res["query"],
                                "urls": [r["url"] for r in res["results"]], "repos": res["repos"]}
     _save(d, state)
     res["next"] = ("pa.py round --found \"<every other solution, project or product named in these results>\" "
                    "(this search's URLs and repositories are logged automatically)")
     _out(res)
+
+
+def cmd_variants(args) -> None:
+    """Forks, ports and adaptations of a tool the user named, from GitHub; the next `round` logs them."""
+    d = _run_dir(args)
+    state = _load(d)
+    repo = lanes.github_repo(args.repo) if args.repo and args.repo.startswith("http") else args.repo
+    try:
+        res = lanes.find_variants(args.name, repo=repo, host=args.host, max_results=args.max_results)
+    except lanes.LaneError as e:
+        _out({"error": str(e), "fallback": "search code hosts for '<name> <host>', '<name> port', '<name> fork' "
+                                            "with your own tools, then `round <urls> --lane oss`"})
+        sys.exit(2)
+    _record_search(d, state, "oss", res)
 
 
 def cmd_read(args) -> None:
@@ -564,10 +601,12 @@ def cmd_hook(args) -> None:
 
 def _hook_decision(payload: dict, agy: bool):
     cwd = payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-    root = Path(cwd) / "research"
-    active = root / ".active"
-    if not active.exists():
+    # A run saved in the project (--root) first, then the default run folder outside it.
+    roots = [r for r in (Path(cwd) / "research", _default_root(Path(cwd))) if (r / ".active").exists()]
+    if not roots:
         return None
+    root = roots[0]
+    active = root / ".active"
     d = root / active.read_text(encoding="utf-8").strip()
     if not (d / "run.json").exists():
         return None
@@ -602,7 +641,8 @@ def main(argv=None) -> None:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="pa.py", description=__doc__.split("\n")[0])
-    p.add_argument("--root", help="project dir that holds research/ (default: cwd)")
+    p.add_argument("--root", help="save the run in this project's research/ folder "
+                                  "(default: outside the project, in $PRIOR_ART_HOME or ~/.prior-art)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("start", help="create a run and mark it active")
@@ -640,6 +680,14 @@ def main(argv=None) -> None:
     s.add_argument("--include-domains", help="comma-separated; replaces the lane's domain list")
     s.add_argument("--slug")
     s.set_defaults(fn=cmd_search)
+
+    s = sub.add_parser("variants", help="forks, ports and adaptations of a named tool (GitHub); `round` logs them")
+    s.add_argument("name", help="the tool's name as people write it, e.g. pstack")
+    s.add_argument("--repo", help="its repository (owner/name or URL), to list forks changed after forking")
+    s.add_argument("--host", help="the platform the user wants it on, e.g. 't3 code'; repos naming both come first")
+    s.add_argument("--max-results", type=int, default=lanes.MAX_RESULTS)
+    s.add_argument("--slug")
+    s.set_defaults(fn=cmd_variants)
 
     s = sub.add_parser("read", help="fetch a page in full (Exa contents) and register it as a source")
     s.add_argument("url")

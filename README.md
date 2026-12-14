@@ -18,9 +18,10 @@ Por isso o rigor fica em `scripts/pa.py`, e não no prompt.
 
 | Comando | O que garante |
 |---|---|
-| `start "<tema>" [--mode deep]` | Cria `research/<slug>/` e marca a pesquisa como ativa |
+| `start "<tema>" [--mode deep]` | Cria a pasta de trabalho da pesquisa **fora do projeto** (em `~/.prior-art/runs/`) e marca a pesquisa como ativa. Com `--root <projeto>`, grava em `<projeto>/research/` |
 | `round <urls...> --lane <frente> --found "<nomes>"` | Decide **continuar ou parar**. Só para quando as 5 frentes (bibliotecas, open source, produtos, como construir, discussões) já foram buscadas e 2 rodadas seguidas não trouxeram nenhuma solução nova, ou quando acaba o orçamento de rodadas. Quem decide é a regra, não o modelo |
 | `search "<busca>" --lane <frente>` | Busca no Exa só onde a frente faz sentido: GitHub e registros de pacotes para bibliotecas e open source; Hacker News, Reddit, Lobsters e issues do GitHub para discussões. Descarta resultados que quase não têm as palavras da busca, threads de vagas e páginas de commit. Mostra estrelas, último push e licença de cada repositório, e pontos e respostas das threads do Hacker News. A próxima `round` registra tudo, e todo repositório achado entra como candidato |
+| `variants <nome> --repo <repo> --host "<lugar>"` | Acha as versões de uma ferramenta que você citou: repositórios no GitHub que falam dela (primeiro os que também citam o lugar onde você quer usá-la) e forks do repositório original que mudaram depois do fork. Serve para pedidos como "o X, mas para o Y" |
 | `similar <url>` | Acha projetos parecidos com um candidato já encontrado, mesmo os que usam outras palavras (`findSimilar` do Exa) |
 | `read <url>` | Baixa a página inteira pelo Exa, salva e registra como fonte |
 | `source <url> --file <texto>` | Registra a fonte lida. Abaixo de 1.500 caracteres, conta como snippet e não como leitura completa. Agrupa a mesma URL canônica e textos quase iguais como **uma** fonte |
@@ -29,7 +30,7 @@ Por isso o rigor fica em `scripts/pa.py`, e não no prompt.
 | `stats` | Métricas da pesquisa, usadas nas avaliações |
 | `hook` | Hook de Stop do Claude Code. Fica em silêncio se não houver pesquisa ativa. Se houver, bloqueia o "pronto" até o gate passar, no máximo 3 vezes, e depois manda o agente declarar a pesquisa **incompleta** |
 
-Só usa a biblioteca padrão do Python 3.9+. Só `search`, `similar` e `read` acessam a rede: o Exa, a API do GitHub (pelo `gh` quando instalado) e a API pública do Hacker News. A chave do Exa vem da variável `EXA_API_KEY` e nunca é gravada pelo script.
+Só usa a biblioteca padrão do Python 3.9+. Só `search`, `similar`, `variants` e `read` acessam a rede: o Exa, a API do GitHub (pelo `gh` quando instalado) e a API pública do Hacker News. A chave do Exa vem da variável `EXA_API_KEY` e nunca é gravada pelo script.
 
 ## Modos
 
@@ -74,7 +75,9 @@ Cada ferramenta tem seu próprio manifesto e seu próprio formato de hook, e o `
 
 Peça normalmente, por exemplo: "quero um sistema de notificações com retry; veja como outros fazem antes da gente construir". Ou chame `/prior-art:prior-art <tema>`. Para o modo profundo, diga "pesquisa profunda".
 
-Os arquivos ficam em `research/<slug>/` no seu projeto: `brief.md`, `candidates.md`, `report.md`, `sources/` e `run.json`.
+A resposta vem no chat. Os arquivos de trabalho (`brief.md`, `candidates.md`, `report.md`, `sources/` e `run.json`) ficam fora do projeto, em `~/.prior-art/runs/<projeto>/<slug>/` (ou na pasta da variável `PRIOR_ART_HOME`), para a pesquisa não deixar arquivos no seu repositório. Se quiser guardar a pesquisa no projeto, peça: o agente usa `--root .` e os arquivos vão para `research/<slug>/`.
+
+Quando o pedido cita uma ferramenta e um lugar ("algo como o pstack, mas dentro do T3"), a skill procura primeiro as versões dessa ferramenta para esse lugar (forks, ports, adaptações e o equivalente do próprio lugar) e só depois a categoria geral.
 
 ## Avaliação
 
