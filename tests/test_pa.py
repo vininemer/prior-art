@@ -241,8 +241,12 @@ class Hook(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def hook(self):
-        payload = json.dumps({"cwd": str(self.root), "hook_event_name": "Stop", "stop_hook_active": False})
+    def hook(self, agy=False):
+        if agy:  # Antigravity payload: camelCase common fields
+            payload = json.dumps({"cwd": str(self.root), "conversationId": "c1", "hookEventName": "Stop",
+                                  "continuationActive": False, "terminationReason": "NO_TOOL_CALL"})
+        else:
+            payload = json.dumps({"cwd": str(self.root), "hook_event_name": "Stop", "stop_hook_active": False})
         p = subprocess.run([sys.executable, str(SCRIPT), "hook"], input=payload, capture_output=True, text=True)
         return p.returncode, p.stdout
 
@@ -255,8 +259,20 @@ class Hook(unittest.TestCase):
         outs = [json.loads(self.hook()[1]) for _ in range(pa.MAX_HOOK_BLOCKS + 1)]
         for o in outs[:-1]:
             self.assertEqual(o["decision"], "block")
-        self.assertNotIn("decision", outs[-1])
-        self.assertIn("INCOMPLETE", outs[-1]["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(set(outs[-1]), {"systemMessage"})  # Codex rejects unknown Stop output fields
+        self.assertIn("INCOMPLETE", outs[-1]["systemMessage"])
+
+    def test_antigravity_always_gets_json(self):
+        code, out = self.hook(agy=True)
+        self.assertEqual((code, json.loads(out)), (0, {}))
+
+    def test_antigravity_continue_then_one_release_then_allow(self):
+        run(self.root, "start", "Outbox pattern")
+        outs = [json.loads(self.hook(agy=True)[1]) for _ in range(pa.MAX_HOOK_BLOCKS + 2)]
+        for o in outs[:pa.MAX_HOOK_BLOCKS]:
+            self.assertEqual(o["decision"], "continue")
+        self.assertIn("INCOMPLETE", outs[pa.MAX_HOOK_BLOCKS]["reason"])
+        self.assertEqual(outs[-1], {})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,20 @@
+{
+  "name": "prior-art",
+  "interface": {
+    "displayName": "Prior Art"
+  },
+  "plugins": [
+    {
+      "name": "prior-art",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

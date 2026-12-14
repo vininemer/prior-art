@@ -459,38 +459,58 @@ def cmd_stats(args) -> None:
 
 
 def cmd_hook(args) -> None:
-    """Claude Code Stop hook. Silent unless a prior-art run is active in this project."""
+    """Stop hook for Claude Code, Codex and Antigravity. Silent unless a prior-art run is active.
+
+    Claude Code and Codex read {"decision": "block", "reason"} to keep the agent going and
+    {"systemMessage"} as a note to the user. Antigravity reads {"decision": "continue",
+    "reason"} and wants a JSON object on every run; its payload is camelCase.
+    """
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
-    except json.JSONDecodeError:
+        raw = sys.stdin.read()
+        payload = json.loads(raw) if raw.strip() else {}
+    except (json.JSONDecodeError, UnicodeDecodeError):
         payload = {}
+    agy = "conversationId" in payload or "continuationActive" in payload
+    try:
+        out = _hook_decision(payload, agy)
+    except Exception as e:  # a broken hook must never trap the agent
+        out = {"systemMessage": f"prior-art hook error: {e}"} if not agy else None
+    if out is None:
+        out = {} if agy else None
+    if out is not None:
+        sys.stdout.write(json.dumps(out))
+
+
+def _hook_decision(payload: dict, agy: bool):
     cwd = payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     root = Path(cwd) / "research"
     active = root / ".active"
     if not active.exists():
-        return
+        return None
     d = root / active.read_text(encoding="utf-8").strip()
     if not (d / "run.json").exists():
-        return
+        return None
     state = _load(d)
     res = gate(d, state)
     if res["pass"]:
-        return
+        return None
+    problems = "; ".join(res["problems"][:10])
     if state.get("hook_blocks", 0) >= MAX_HOOK_BLOCKS:
         # Let the agent stop, but make the gap visible instead of looping forever.
-        sys.stdout.write(json.dumps({
-            "hookSpecificOutput": {"hookEventName": "Stop", "additionalContext":
-                f"prior-art gate still failing after {MAX_HOOK_BLOCKS} attempts. Tell the user the research is INCOMPLETE and list: "
-                + "; ".join(res["problems"][:8])}
-        }))
-        return
+        note = (f"prior-art gate still failing after {MAX_HOOK_BLOCKS} attempts. Tell the user the research "
+                f"is INCOMPLETE and list: {problems}")
+        if not agy:
+            return {"systemMessage": note}
+        if state.get("hook_released"):
+            return None
+        state["hook_released"] = True  # Antigravity can only speak to the agent by continuing once more
+        _save(d, state)
+        return {"decision": "continue", "reason": note + ". Then run `pa.py finish --incomplete` and stop."}
     state["hook_blocks"] = state.get("hook_blocks", 0) + 1
     _save(d, state)
-    reason = (
-        f"prior-art run '{state['slug']}' is not done (gate attempt {state['hook_blocks']}/{MAX_HOOK_BLOCKS}). Fix these, then run "
-        f"`pa.py finish`: " + "; ".join(res["problems"][:10])
-    )
-    sys.stdout.write(json.dumps({"decision": "block", "reason": reason}))
+    reason = (f"prior-art run '{state['slug']}' is not done (gate attempt {state['hook_blocks']}/{MAX_HOOK_BLOCKS}). "
+              f"Fix these, then run `pa.py finish`: {problems}")
+    return {"decision": "continue" if agy else "block", "reason": reason}
 
 
 # ---------------------------------------------------------------- cli

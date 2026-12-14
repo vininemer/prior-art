@@ -1,0 +1,32 @@
+{
+  "name": "prior-art",
+  "version": "0.2.0",
+  "description": "Prior-art research before building: how existing systems solve X, read for real, with mechanical checks for stopping, full reads, source independence and citations.",
+  "author": {
+    "name": "vininemer",
+    "url": "https://github.com/vininemer"
+  },
+  "homepage": "https://github.com/vininemer/prior-art",
+  "repository": "https://github.com/vininemer/prior-art",
+  "keywords": [
+    "research",
+    "prior-art",
+    "build-vs-buy"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Prior Art",
+    "shortDescription": "Research how existing systems solve X before building",
+    "developerName": "vininemer",
+    "category": "Productivity",
+    "capabilities": [
+      "Instructions",
+      "Lifecycle hooks"
+    ],
+    "defaultPrompt": [
+      "How do existing systems solve this? Don't reinvent the wheel.",
+      "Is it worth switching from the tool I use to an alternative?"
+    ]
+  }
+}

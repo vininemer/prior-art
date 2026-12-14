@@ -1,0 +1,11 @@
+{
+  "prior-art": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 skills/prior-art/scripts/pa.py hook || python skills/prior-art/scripts/pa.py hook",
+        "timeout": 30
+      }
+    ]
+  }
+}
