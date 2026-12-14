@@ -37,3 +37,32 @@ Configuração: `claude -p` em sessões novas e pastas vazias, com o modelo padr
 2. A paisagem não tem uma frente de "padrões de engenharia / como construir". A q2 perdeu outbox, DLQ e idempotência por isso.
 3. A paisagem precisa garantir os candidatos que aparecem por nome nas primeiras buscas. A q1 perdeu o gstack.
 4. Repetir com Exa e Tavily autorizados no modo headless e com mais perguntas (meta: 5), conferindo 10 afirmações por execução.
+
+## Rodada 2 — 2026-12-14 (perguntas do usuário)
+
+Mesma configuração, já com as frentes de busca obrigatórias e a parada por "nenhuma solução nova".
+
+- **q3:** "Já uso o Hindsight como memória para meus coding agents. Vale migrar? E se passei um tempo sem usá-lo?"
+- **q4:** "Melhores co-workers (agentes) para configurar meu PC usando minhas assinaturas, de preferência com app no celular."
+
+| | q3 base | q3 skill v1 | q3 skill v2 | q4 base | q4 skill v1 | q4 skill v2 |
+|---|---|---|---|---|---|---|
+| Skill acionada | — | **não** | sim | — | **não** | sim |
+| Tempo | 1,3 min | 0,8 min | 3,7 min | 1,0 min | 0,9 min | 4,0 min |
+| Custo | US$ 0,74 | US$ 0,63 | US$ 1,82 | US$ 0,47 | US$ 0,46 | US$ 1,66 |
+| Busca web | nenhuma | nenhuma | 9 rodadas, 21 candidatos, 7 leituras | 3 buscas | 3 buscas | 8 rodadas, 18 candidatos, 12 leituras |
+| Gate | — | — | passou | — | — | passou |
+
+**v1 → v2:** a descrição da skill não cobria "vale migrar de X?" nem "quais os melhores projetos para X". A v2 incluiu "which tools or projects are best for a job" e "whether to switch from a tool they use to an alternative", e com isso a skill passou a ser acionada nas duas perguntas.
+
+### Resultado mais importante (q4)
+As duas execuções sem skill recomendaram **Claude Cowork + Dispatch** como primeira opção. A execução com skill leu as páginas de suporte da Anthropic e achou que **o Dispatch está sendo aposentado e não está disponível para novos usuários**, e que **o Cowork roda na nuvem desde 06/10/2026**. Conferi as duas páginas e a skill está certa. As execuções sem skill pegaram o mesmo link de suporte, mas leram uma versão antiga ou só o trecho da busca. É exatamente o problema de responder pelo snippet que motivou o projeto.
+
+### q3
+- As execuções sem skill e a v1 não fizeram nenhuma busca na web e responderam "não migre" sem olhar nenhuma alternativa.
+- A v2 comparou 21 candidatos (agentmemory, claude-mem, memória nativa do Claude Code, Mem0, Zep, Letta, entre outros) e chegou à mesma conclusão, agora com motivos e com a ressalva da Thoughtworks: medir se o ganho compensa as chamadas extras de LLM.
+- Tanto a execução sem skill quanto a v2 acharam a falha local: o `/dev/shm` de 64 MB no container `hindsight`. A v1 não achou.
+
+### Ajustes
+1. A saturação de novo não disparou (q3 com 9 rodadas, q4 com 8). Desta vez com motivo legítimo: todas as rodadas trouxeram candidatos novos.
+2. `--found` passou a aceitar `;` como separador, porque um agente o usou.

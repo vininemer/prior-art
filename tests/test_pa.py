@@ -69,7 +69,7 @@ class Rounds(unittest.TestCase):
     def test_candidate_novelty_drives_saturation(self):
         # every round brings new URLs (different lanes), but candidate names stop changing
         lanes = ["libraries", "oss", "products", "build", "discussion"]
-        found = ["Novu, Knock", "Courier", "novu", "knock,Courier", "Novu"]
+        found = ["Novu; Knock", "Courier", "novu", "knock,Courier", "Novu"]
         for i, (lane, f) in enumerate(zip(lanes, found)):
             _, out, _ = run(self.root, "round", f"https://r{i}.com/a", f"https://r{i}.com/b", "--lane", lane, "--found", f)
         self.assertEqual(out["decision"], "stop")

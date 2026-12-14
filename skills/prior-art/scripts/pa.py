@@ -192,7 +192,7 @@ def cmd_round(args) -> None:
     new = [u for u in unique if u not in seen]
     ratio = (len(new) / len(unique)) if unique else 0.0
     state["seen_urls"] = sorted(seen | set(unique))
-    found = [n for f in (args.found or []) for n in f.split(",") if n.strip()]
+    found = [n for f in (args.found or []) for n in re.split(r"[,;\n]", f) if n.strip()]
     known = state.setdefault("found", [])
     known_norm = {_norm_name(k) for k in known}
     new_found = []

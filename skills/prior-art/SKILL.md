@@ -1,6 +1,6 @@
 ---
 name: prior-art
-description: Prior-art research before building. Use when the user wants to know how existing systems, libraries or products already solve something ("how do others do X", "don't reinvent the wheel", "is there something that already does this", build vs. buy), or asks for research before planning a feature or product.
+description: Prior-art research: find, read and compare existing solutions before choosing or building. Use when the user asks how existing systems, libraries or products solve something ("don't reinvent the wheel"), which tools or projects are best for a job, whether to switch from a tool they use to an alternative, build vs. buy, or wants research before planning a feature or product.
 ---
 
 # Prior art
