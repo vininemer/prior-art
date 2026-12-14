@@ -30,7 +30,7 @@ flowchart LR
     K[7 pieces, each on an existing base]
     RU[Rules in one place]
     P[roles.md: job to model]
-    I[Installer with backup and undo]
+    I[Installer with dry-run and undo]
   end
   subgraph Target
     T[T3 Code as base: one kit, three agents, MCP through the T3 gateway]
@@ -48,6 +48,8 @@ flowchart LR
 - **License:** MIT.
 - **Acceptance in this first round:** tests and opinions (the council's and the author's), with no fixed pass-rate thresholds.
 - **Shape (after the harness survey):** State of the Art is a package of skills, rules, hooks and settings that each agent program loads: Claude Code, Codex and Antigravity, and pi or Hermes if wanted. It is not a fork of pi, Hermes or any other agent program. Why: each model works best in its own lab's agent program, and a fork has to keep up with the original on its own.
+- **No backup (author, 2026-12-14):** the installer changes only its own folder and its own marked block, so `--undo` removes exactly those and no copy of anyone's config is kept. Why: the author said a backup is not needed.
+- **Rules through each agent's own mechanism:** Antigravity loads `rules/` from the plugin; Claude Code reads `~/.claude/rules/` recursively, so the copies go in a folder of their own; only Codex needs a marked block, in `~/.codex/AGENTS.md`. The marker style is the one Context7's setup already uses. rulesync and ruler were checked and not used: both write the whole `AGENTS.md` and `GEMINI.md`, which would erase rules that are not ours.
 - **Mindset: it learns.** Like Harness² (Google Cloud AI Research), State of the Art treats its own files as the thing that improves, with model weights fixed: rules, skills, memory, roles, scripts and hooks. Changes are kept on evidence from runs, and lessons are kept with that evidence. This shape fits the Shape decision: Harness² also improves a harness made of files around a model it does not change.
 
 ## Criteria
@@ -117,14 +119,15 @@ Per piece:
 
 ### 6. Rules in one place
 
-- [ ] The always-on rules (ask through the native question tool, Context7, research routing, clear plans in the user's language, style) live in `rules/` in the repository.
-- [ ] The installer writes these rules to the three agents (`~/.claude/rules/`, `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`) between markers, without touching anything outside them.
-- [ ] Running the installer twice leaves the files identical, with no duplicated blocks.
+- [x] The always-on rules (ask through the native question tool, Context7, research routing, clear plans in the user's language) live in `rules/` in the repository, one file each. The style rule comes with the style piece (section 4).
+- [x] The rules reach the three agents without touching anything that is not ours: Antigravity through the plugin's `rules/` folder (`agy plugin list` shows 4 rules), Claude Code through copies in `~/.claude/rules/state-of-the-art/`, Codex through one block between `<!-- state-of-the-art -->` markers in `~/.codex/AGENTS.md`. The old copies of these rules in the three agents were removed by hand once; the cua rule in `~/.gemini/GEMINI.md` is not ours and stays.
+- [x] Running the installer twice leaves the files identical, with no duplicated blocks (`tests/test_install.py`, and run twice on this machine).
 
 ### 7. Installer and cleanup
 
-- [ ] One command installs everything: the plugin in the three agents, the rules and the T3 setup. It has `--dry-run` (shows what it would do and changes nothing) and `--undo`.
-- [ ] Before changing any config file, the installer saves a copy in `~/.state-of-the-art/backup/<timestamp>/`, and `--undo` restores it. Checked by changing and undoing in a sandbox.
+- [x] One command, `python install.py`, installs the plugin in the three agents and the rules. It has `--dry-run` (shows what it would do and changes nothing) and `--undo`. Checked on this machine: install, install again, undo, install.
+- [ ] The same command also does the T3 setup (section 5).
+- [x] ~~Before changing any config file, the installer saves a copy~~ No backup, by the author's decision (see Decisions). `--undo` removes only what the installer added and leaves everything else as it was (`tests/test_install.py`, in a throwaway home folder).
 - [x] Nothing on the Remove list shows up in any of the three agents, and nothing comes back when magpie syncs. Done by hand on 2026-12-14 (backup in `~/.state-of-the-art/backup/20261214-192406/`); swarm is built into Antigravity and stays.
 - [ ] Everything on the Keep list still works, checked by opening a session in each agent.
 

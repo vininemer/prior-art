@@ -11,6 +11,8 @@ Meu próprio conjunto de skills, regras e hooks para agentes de código (Claude 
 | Peça | Situação |
 |---|---|
 | **research**: como sistemas existentes resolvem um problema, antes de construir | pronta |
+| **regras**: regras fixas para os três agentes, a partir de uma pasta só | prontas |
+| **instalador**: um comando para o plugin e as regras, com `--dry-run` e `--undo` | pronto |
 | plan, orchestrate, review, style, loop, learn | planejadas, cada uma partindo de uma ferramenta open source que já existe |
 
 O plano, as decisões por trás dele e como cada peça será aceita estão em [`docs/acceptance-criteria.md`](docs/acceptance-criteria.md). O estudo que levou a eles está em [`docs/study/`](docs/study/).
@@ -56,6 +58,18 @@ Só usa a biblioteca padrão do Python 3.9+. Só `search`, `similar`, `variants`
 
 ## Instalar
 
+Você precisa do Python 3 no PATH (como `python3` ou `python`) e de pelo menos um entre Claude Code, Codex e Antigravity (`agy`).
+
+```
+git clone https://github.com/vininemer/state-of-the-art.git
+cd state-of-the-art
+python install.py
+```
+
+Um comando instala o plugin, a partir da pasta clonada, em cada um dos três agentes que encontrar, e também as regras fixas (veja [Regras](#regras)). Para atualizar: `git pull` e rode de novo. `python install.py --dry-run` mostra o que faria sem mudar nada. `python install.py --undo` remove o plugin, as cópias das regras e o bloco marcado. Ele não mexe em mais nada, então não guarda backup.
+
+Os comandos de cada agente também funcionam. O Antigravity continua recebendo as regras, pelo plugin; o Claude Code e o Codex não:
+
 **Claude Code**
 ```
 /plugin marketplace add vininemer/state-of-the-art
@@ -87,6 +101,25 @@ Cada ferramenta tem seu próprio manifesto e seu próprio formato de hook, e o `
 | Antigravity | `.antigravity-plugin/plugin.json` | `hooks.json` na raiz | cmd | `{"decision":"continue"}` |
 
 **Requisitos:** Python 3 no PATH, como `python3` ou `python`, e uma chave do Exa na variável `EXA_API_KEY` (crie em https://dashboard.exa.ai/api-keys; o plano grátis dá US$ 10 por mês, umas 80 pesquisas). No Windows, salvar a variável no usuário basta, mesmo sem reiniciar o terminal. O `gh` logado é opcional e evita o limite de 60 consultas por hora da API do GitHub. Sem chave, o `search` avisa e o agente usa as próprias ferramentas de busca.
+
+## Regras
+
+As regras fixas ficam em `rules/`, uma por arquivo, e chegam a todos os agentes a partir dali:
+
+| Regra | O que pede |
+|---|---|
+| `ask-questions` | Perguntar pela ferramenta de perguntas do próprio agente, com a opção recomendada primeiro |
+| `context7` | Buscar a documentação atual de bibliotecas pelo Context7 (texto do Context7, MIT) |
+| `research-routing` | Escolher uma ferramenta de pesquisa por consulta: Context7, DeepWiki, Tavily ou Exa |
+| `clear-plans` | Alinhar o objetivo antes; palavras simples na língua do usuário, um mapa pequeno, detalhes técnicos no fim |
+
+| Agente | Para onde vão as regras |
+|---|---|
+| Antigravity | carregadas da pasta `rules/` do plugin |
+| Claude Code | cópias em `~/.claude/rules/state-of-the-art/` |
+| Codex | um bloco entre marcadores `<!-- state-of-the-art -->` no `~/.codex/AGENTS.md` |
+
+Para mudar uma regra, edite em `rules/` e rode `python install.py` de novo.
 
 ## Uso
 
