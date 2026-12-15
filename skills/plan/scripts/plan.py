@@ -507,6 +507,8 @@ def cmd_confirm(args) -> int:
         updates["rejections"] = 0  # a new contract starts a new count of rejections
         if fields.get("status") == "approved":
             updates["status"] = "draft"  # the contract changed, so the plan built on it is reviewed again
+        if fields.get("approved_by") or fields.get("approved_hash"):
+            updates.update(approved_by="", approved_hash="")
     p.write_text(set_fields(text, updates), encoding="utf-8")
     print(json.dumps({"status": "ok", "contract_status": "confirmed", "contract_hash": res["contract_hash"],
                       "plan_status": updates.get("status", fields.get("status")), "file": str(p)},
@@ -537,15 +539,15 @@ def cmd_verdict(args) -> int:
     fields, _ = _frontmatter(text.split("\n"))
     if args.approved:
         # Judge it as the approved plan it would become: open blocking questions count then.
-        shape = check_text(set_fields(text, {"status": "approved", "approved_by": args.reviewer}))["problems"]
-        if shape:
-            return refuse("fix the plan before approving it: " + "; ".join(shape))
         updates = {"status": "approved", "approved_by": args.reviewer, "rejections": 0,
                    "approved_hash": _body_hash(text.splitlines())}
+        shape = check_text(set_fields(text, updates))["problems"]
+        if shape:
+            return refuse("fix the plan before approving it: " + "; ".join(shape))
         out = {"status": "ok", "plan_status": "approved", "rejections": 0}
     else:
         n = int(fields.get("rejections") or 0) + 1
-        updates = {"status": "draft", "rejections": n}
+        updates = {"status": "draft", "rejections": n, "approved_by": "", "approved_hash": ""}
         out = {"status": "ok", "plan_status": "draft", "rejections": n, "ask_user": n >= MAX_REJECTIONS}
         if n >= MAX_REJECTIONS:
             out["next"] = (f"{n} rejections in a row: stop, show the user what the reviewer and the author "

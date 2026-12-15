@@ -14,13 +14,8 @@ const { workflow, step, agent, title, subject, every, store, start, pullRequests
 
 const PREFIX = "sota/projects/";
 const Project = Schema.Struct({ path: Schema.String });
-// `numbers`: pull requests already handled. `floor`: when the first pass saw a full page, older
-// merged pull requests were left out of it; numbers below that page are never started.
-const Seen = Schema.Struct({
-  since: Schema.String,
-  numbers: Schema.Array(Schema.Number),
-  floor: Schema.optional(Schema.Number),
-});
+// `since`: when the project was registered. `numbers`: pull requests already handled.
+const Seen = Schema.Struct({ since: Schema.String, numbers: Schema.Array(Schema.Number) });
 const PAGE = 50;
 const Done = Schema.Struct({ roadmap: Schema.String, docs: Schema.String });
 
@@ -72,18 +67,16 @@ workflow(
           const seen = store.entry(`sota/seen/${name}`, Seen);
           const before = yield* seen.get;
           if (Option.isNone(before)) {
-            const numbers = prs.map((p) => p.number);
-            const floor = prs.length >= PAGE ? Math.min(...numbers) : 0;
-            yield* seen.set({ since: tick.scheduledAt, numbers, floor });
+            yield* seen.set({ since: tick.scheduledAt, numbers: prs.map((p) => p.number) });
             return 0;
           }
           const since = Date.parse(before.value.since);
-          const floor = before.value.floor ?? 0;
           const handled = [];
           for (const pr of prs) {
-            if (pr.headBranch.startsWith("sota/")) continue;
-            if (pr.number < floor || before.value.numbers.includes(pr.number)) continue;
-            if (Date.parse(pr.updatedAt) <= since) continue;
+            if (pr.headBranch.startsWith("sota/") || before.value.numbers.includes(pr.number)) continue;
+            // Merged after the project was registered. Where the host gives no merge time, the last
+            // update stands in, so an old pull request that only got a comment can start a run.
+            if (Date.parse(pr.mergedAt ?? pr.updatedAt) <= since) continue;
             yield* start(afterMerge, pr, { key: `sota-merge/${name}/${pr.number}/`, subject: pr });
             handled.push(pr.number);
           }

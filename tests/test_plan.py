@@ -458,6 +458,21 @@ class Contract(unittest.TestCase):
         self.edit("Check: the existing tests pass unchanged.", "Check (manual): someone looks.")
         self.assertTrue(any("changed after the reviewer approved" in x for x in self.checked()["problems"]))
 
+    def test_an_edited_plan_can_be_approved_again(self):
+        self.cli("confirm", str(self.file))
+        self.verdict("--approved")
+        self.edit("Check: the existing tests pass unchanged.", "Check: the old tests pass unchanged.")
+        code, out = self.verdict("--approved")
+        self.assertEqual((code, out["status"]), (0, "ok"))
+        self.assertEqual(self.checked()["status"], "ok")
+
+    def test_a_rejection_clears_the_old_approval(self):
+        self.cli("confirm", str(self.file))
+        self.verdict("--approved")
+        self.verdict("--rejected")
+        self.edit("status: draft", "status: approved")
+        self.assertTrue(any("no reviewer is recorded" in x for x in self.checked()["problems"]))
+
     def test_unknown_family_is_refused(self):
         self.cli("confirm", str(self.file))
         code, out = self.verdict("--approved", reviewer="someone/mystery-model")

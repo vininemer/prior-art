@@ -169,6 +169,22 @@ class Lint(Base):
         self.assertEqual(len(found), 2)
         self.assertTrue(any("package.json" in p for p in found) and any("Makefile" in p for p in found))
 
+    def test_a_subfolder_uses_its_own_package_json(self):
+        self.write("packages/web/package.json", json.dumps({"scripts": {"build": "x"}}))
+        self.write("packages/web/AGENTS.md", "- Build: `pnpm build`\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_words_after_pnpm_in_prose_are_not_scripts(self):
+        self.write("package.json", json.dumps({"scripts": {"test": "x"}}))
+        self.write("AGENTS.md", "Use `pnpm or yarn`, not npm.\n```bash\necho \"pnpm is fast\"\npnpm pkg get name\n```\n")
+        self.assertEqual(self.problems(), [])
+        self.write("AGENTS.md", "- Lint: `pnpm lint --fix`\n")
+        self.assertIn("pnpm lint", self.problems()[0])
+
+    def test_inline_triple_backticks_open_no_fence(self):
+        self.write("AGENTS.md", "```x``` is inline code.\nSee [docs](nope.md).\n")
+        self.assertIn("nope.md", self.problems()[0])
+
     def test_a_skills_example_commands_are_not_this_repos(self):
         self.write("Makefile", "test:\n\techo ok\n")
         self.write("skills/a/SKILL.md", "This project runs its tests with `make check`.\n")

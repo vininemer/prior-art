@@ -38,13 +38,15 @@ NO_COMMAND = re.compile(r"^(none|nenhum|nenhuma|n/a)\b", re.IGNORECASE)
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 SPAN = re.compile(r"`([^`\n]+)`")
 PATH = re.compile(r"^(?:\.{1,2}/)?[\w.-]+(?:/[\w.-]+)*/[\w.-]+\.[A-Za-z0-9]{1,6}$")
-RUN_CMD = re.compile(r"\b(npm\s+run|pnpm(?:\s+run)?|yarn(?:\s+run)?)\s+([\w:.][\w:.-]*)")
+# Only in command position: at the start of the code, or after ; & | ( (so "echo pnpm is" is not one).
+RUN_CMD = re.compile(r"(?:^|[;&|(])\s*(npm\s+run|pnpm(?:\s+run)?|yarn(?:\s+run)?)\s+([\w:.][\w:.-]*)")
 # pnpm and yarn run a script without `run`, but these words are their own commands, not scripts.
 PM_BUILTINS = {
-    "add", "audit", "autoclean", "bin", "c", "cache", "catalog", "check", "config", "constraints", "create",
+    "add", "approve-builds", "audit", "autoclean", "bin", "c", "cache", "catalog", "check", "config",
+    "constraints", "create",
     "dedupe", "deploy", "dlx", "doctor", "env", "exec", "explain", "fetch", "generate-lock-entry", "global",
     "help", "i", "import", "info", "init", "install", "licenses", "link", "list", "login", "logout", "ls",
-    "node", "npm", "outdated", "owner", "pack", "patch", "patch-commit", "plugin", "policies", "prune",
+    "node", "npm", "outdated", "owner", "pack", "patch", "patch-commit", "pkg", "plugin", "policies", "prune",
     "publish", "rb", "rebuild", "remove", "rm", "root", "run", "search", "self-update", "server", "set",
     "setup", "stage", "store", "tag", "team", "un", "uninstall", "unlink", "unplug", "up", "update",
     "upgrade", "version", "versions", "why", "workspace", "workspaces",
@@ -121,7 +123,10 @@ def lint_file(root: Path, rel: str) -> list[str]:
     cap = budget(rel)
     if len(lines) > cap:
         problems.append(f"{rel}: {len(lines)} lines, over the budget of {cap}; split or prune it, do not compress the prose")
-    scripts, targets = _scripts(root), _make_targets(root)
+    # A command is run where the file lives: its package.json or Makefile is the nearest one above it.
+    folders = [path.parent, *[d for d in path.parent.parents if root in (d, *d.parents)]]
+    scripts = next((s for s in (_scripts(d) for d in folders) if s is not None), None)
+    targets = next((t for t in (_make_targets(d) for d in folders) if t is not None), None)
     # Links are claims anywhere. Paths in backticks are claims only in the repository's own agent
     # files: a skill's text names files of the projects it will work on, not of this one.
     own_file = Path(rel).name in (AGENT_FILE, *TOOL_FILES)
@@ -131,7 +136,7 @@ def lint_file(root: Path, rel: str) -> list[str]:
     for n, line in enumerate(lines, 1):
         stripped = line.strip()
         m = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
-        if m and fence is None:
+        if m and fence is None and not (m.group(1)[0] == "`" and "`" in m.group(2)):  # ```x``` is inline code
             fence = (m.group(1)[0], len(m.group(1)))
             shell = m.group(2).strip().lower() in SHELL_FENCES
             continue
@@ -148,9 +153,11 @@ def lint_file(root: Path, rel: str) -> list[str]:
         else:
             snippets = SPAN.findall(line)
         for code in snippets:
-            for tool, name in RUN_CMD.findall(code):
-                tool = " ".join(tool.split())
-                if tool in ("pnpm", "yarn") and name in PM_BUILTINS:
+            for found in RUN_CMD.finditer(code):
+                tool, name = " ".join(found.group(1).split()), found.group(2)
+                rest = code[found.end():].lstrip()
+                # Without `run`, a script ends the command or takes options: "pnpm or yarn" is prose.
+                if tool in ("pnpm", "yarn") and (name in PM_BUILTINS or rest[:1] not in ("", "-", ";", "&", "|", ")")):
                     continue
                 if scripts is None:
                     problems.append(f"{rel}:{n}: `{tool} {name}` needs a package.json with that script, and there is none")
