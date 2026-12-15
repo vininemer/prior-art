@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: json-output-settled-decisions
 expected_outcome: |
   Every product decision is already in the prompt, and the user confirms the
-  scope up front and asks for the plan to be written, so the agent reads the code
+  scope up front as the story and criteria and asks for the plan to be written, so the agent reads the code
   (noticing that `created` is stored as a Unix timestamp and must be converted to
   ISO 8601, which needs a time zone the prompt does not name) and goes straight to
   the plan without re-asking settled decisions or waiting on a playback. The time
@@ -12,7 +12,12 @@ expected_outcome: |
   goal, acceptance criteria and steps; file names, functions and commands appear
   only in a final "Technical details" section. Every acceptance criterion names a
   concrete check, and one criterion covers the unchanged text output (the
-  existing test). The agent changes no code and ends by asking the user to
-  approve the plan.
+  existing test). The plan does only what the criteria ask (no extra flag,
+  option or library) and names what it left out. The repository has a roadmap
+  (backlog/), so the agent creates one item with the story as its description and
+  the criteria in the plan's order. The agent changes no code and never asks the
+  user to approve the plan: it sends the plan to a reviewer from another model
+  family and records the verdict, or says that no such reviewer can run and
+  leaves the plan as a draft.
 context:
   scaffold_script: place-files.sh

@@ -16,10 +16,17 @@ LONG = (
 ) * 20
 
 
-def run(root, *args, stdin=None):
+def clean_env(**extra):
+    """The environment without the session ids of the agent running the tests."""
+    env = {k: v for k, v in os.environ.items() if k not in pa.SESSION_ENV}
+    env.update(extra)
+    return env
+
+
+def run(root, *args, stdin=None, env=None):
     p = subprocess.run(
         [sys.executable, str(SCRIPT), "--root", str(root), *args],
-        input=stdin, capture_output=True, text=True, encoding="utf-8",
+        input=stdin, capture_output=True, text=True, encoding="utf-8", env=env or clean_env(),
     )
     out = json.loads(p.stdout) if p.stdout.strip().startswith("{") else p.stdout
     return p.returncode, out, p.stderr
@@ -281,14 +288,28 @@ class Hook(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def hook(self, agy=False):
+    def hook(self, agy=False, session=None):
         if agy:  # Antigravity payload: camelCase common fields
-            payload = json.dumps({"cwd": str(self.root), "conversationId": "c1", "hookEventName": "Stop",
-                                  "continuationActive": False, "terminationReason": "NO_TOOL_CALL"})
+            payload = {"cwd": str(self.root), "conversationId": "c1", "hookEventName": "Stop",
+                       "continuationActive": False, "terminationReason": "NO_TOOL_CALL"}
         else:
-            payload = json.dumps({"cwd": str(self.root), "hook_event_name": "Stop", "stop_hook_active": False})
-        p = subprocess.run([sys.executable, str(SCRIPT), "hook"], input=payload, capture_output=True, text=True)
+            payload = {"cwd": str(self.root), "hook_event_name": "Stop", "stop_hook_active": False}
+            if session:
+                payload["session_id"] = session
+        p = subprocess.run([sys.executable, str(SCRIPT), "hook"], input=json.dumps(payload),
+                           capture_output=True, text=True, env=clean_env())
         return p.returncode, p.stdout
+
+    def test_another_session_is_not_held_back(self):
+        run(self.root, "start", "Outbox pattern", env=clean_env(STATE_OF_THE_ART_SESSION="owner"))
+        self.assertEqual(self.hook(session="someone-else"), (0, ""))
+        self.assertEqual(json.loads(self.hook(session="owner")[1])["decision"], "block")
+
+    def test_run_without_a_session_belongs_to_the_first_session_that_stops(self):
+        run(self.root, "start", "Outbox pattern")
+        self.assertEqual(json.loads(self.hook(session="first")[1])["decision"], "block")
+        self.assertEqual(self.hook(session="second"), (0, ""))
+        self.assertEqual(json.loads(self.hook(session="first")[1])["decision"], "block")
 
     def test_silent_without_active_run(self):
         code, out = self.hook()

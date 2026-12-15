@@ -634,5 +634,183 @@ class StatePaths(Base):
         self.assertNotIn("Traceback", err)
 
 
+APPROVED_PLAN = """---
+status: approved
+approved_by: codex/gpt-6.3-astra
+contract: confirmed
+contract_hash: {hash}
+---
+
+# Flag
+
+A flag that prints the version. Nothing else changes. The risk is a typo in the output.
+
+## Map
+
+```mermaid
+flowchart LR
+  A[no flag] --> B[flag] --> C[version printed]
+```
+
+## Story
+
+As a user I want a version flag.
+
+## Acceptance criteria
+
+- **AC-1** WHEN the user passes the flag THE SYSTEM SHALL print the version. Check: a test.
+- **AC-2** The help text reads well. Check (manual): the author reads it.
+
+## Technical details
+
+- File: `app.py`.
+"""
+
+
+class Verify(Base):
+    """A verifier who did not write the code checks each acceptance criterion of the plan."""
+
+    def setUp(self):
+        super().setUp()
+        self.git_project()
+        sys.path.insert(0, str(ROOT / "skills" / "plan" / "scripts"))
+        import plan  # noqa: E402
+        draft = APPROVED_PLAN.format(hash="x")
+        text = APPROVED_PLAN.format(hash=plan.check_text(draft)["contract_hash"])
+        self.plan = Path(self.tmp.name) / "plan.md"
+        self.plan.write_text(text, encoding="utf-8")
+        code, out, err = self.run_loop("start", "add a flag", "--check", PASS_CMD, "--plan", str(self.plan))
+        self.assertEqual(code, 0, err)
+        self.edit()
+        self.run_loop("check", "--run")
+        self.review()
+
+    def verify(self, *results, verifier=OTHER, revision=None):
+        args = ["verify", "--verifier", verifier, "--author", AUTHOR, "--revision", revision or self.rev()]
+        for r in results:
+            args += ["--result", r]
+        return self.run_loop(*args)
+
+    def test_plan_must_be_approved(self):
+        self.plan.write_text(self.plan.read_text(encoding="utf-8").replace("status: approved", "status: draft"),
+                             encoding="utf-8")
+        code, _, err = self.run_loop("start", "again", "--check", PASS_CMD, "--plan", str(self.plan), "--force")
+        self.assertNotEqual(code, 0)
+        self.assertIn("not approved", err)
+
+    def test_plan_attached_after_start_needs_the_verification(self):
+        code, _, err = self.run_loop("start", "again", "--check", PASS_CMD, "--force")
+        self.assertEqual(code, 0, err)
+        self.run_loop("check", "--run")
+        self.review()
+        code, out, _ = self.run_loop("set-plan", str(self.plan))
+        self.assertEqual(code, 0)
+        self.assertEqual(set(out["criteria"]), {"AC-1", "AC-2"})
+        code, out, _ = self.run_loop("finish")
+        self.assertEqual(code, 1)
+        self.assertTrue(any(m.startswith("verification") for m in out["missing"]))
+
+    def test_finish_needs_the_verification(self):
+        code, out, _ = self.run_loop("finish")
+        self.assertEqual(code, 1)
+        self.assertTrue(any(m.startswith("verification") for m in out["missing"]))
+
+    def test_verifier_who_wrote_the_code_is_refused(self):
+        code, _, err = self.verify("AC-1=pass:test ran", "AC-2=manual", verifier=AUTHOR)
+        self.assertNotEqual(code, 0)
+        self.assertIn("must not be an author", err)
+
+    def test_every_criterion_needs_a_result(self):
+        code, _, err = self.verify("AC-1=pass:test ran")
+        self.assertNotEqual(code, 0)
+        self.assertIn("AC-2", err)
+
+    def test_manual_criterion_cannot_pass(self):
+        code, _, err = self.verify("AC-1=pass:test ran", "AC-2=pass:read it")
+        self.assertNotEqual(code, 0)
+
+    def test_pass_needs_evidence(self):
+        code, _, err = self.verify("AC-1=pass", "AC-2=manual")
+        self.assertNotEqual(code, 0)
+
+    def test_failed_criterion_holds_finish(self):
+        self.verify("AC-1=fail:printed nothing", "AC-2=manual")
+        code, out, _ = self.run_loop("finish")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("AC-1" in m for m in out["missing"]))
+
+    def test_failed_manual_criterion_holds_finish(self):
+        code, _, err = self.verify("AC-1=pass:test ran", "AC-2=fail:the help text is garbled")
+        self.assertEqual(code, 0, err)
+        code, out, _ = self.run_loop("finish")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("AC-2" in m for m in out["missing"]))
+
+    def test_author_recorded_on_the_review_cannot_verify(self):
+        args = ["verify", "--verifier", AUTHOR, "--author", "antigravity/gemini-4-neon", "--revision", self.rev(),
+                "--result", "AC-1=pass:test ran", "--result", "AC-2=manual"]
+        code, _, err = self.run_loop(*args)
+        self.assertNotEqual(code, 0)
+        self.assertIn("must not be an author", err)
+
+    def test_all_passed_finishes_and_lists_manual(self):
+        code, out, err = self.verify("AC-1=pass:test ran green", "AC-2=manual")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out["for_the_person"], ["AC-2"])
+        code, out, _ = self.run_loop("finish")
+        self.assertEqual((code, out["status"]), (0, "complete"))
+        self.assertEqual(out["verification"]["manual_for_the_person"], ["AC-2"])
+
+    def test_code_change_makes_the_verification_stale(self):
+        self.verify("AC-1=pass:test ran", "AC-2=manual")
+        self.edit("x = 3\n")
+        self.run_loop("check", "--run")
+        self.review()
+        code, out, _ = self.run_loop("finish")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("older revision" in m for m in out["missing"] if m.startswith("verification")))
+
+    def test_ticking_the_roadmap_keeps_the_revision(self):
+        before = self.rev()
+        tasks = self.project / "backlog" / "tasks"
+        tasks.mkdir(parents=True)
+        (tasks / "task-1 - Flag.md").write_text("- [x] #1 prints the version\n", encoding="utf-8")
+        self.assertEqual(self.rev(), before)
+
+    def test_committed_roadmap_tick_with_accents_keeps_the_revision(self):
+        tasks = self.project / "backlog" / "tasks"
+        tasks.mkdir(parents=True)
+        task = tasks / "task-1 - Versão do relatório.md"
+        task.write_text("- [ ] #1 imprime a versão\n", encoding="utf-8")
+        git(self.project, "add", "-A")
+        git(self.project, "commit", "-q", "-m", "roadmap")
+        before = loop.revision(self.project)["id"]
+        task.write_text("- [x] #1 imprime a versão\n", encoding="utf-8")
+        git(self.project, "commit", "-q", "-am", "tick")
+        self.assertEqual(loop.revision(self.project)["id"], before)
+
+
+
+class LessonForms(Base):
+    def setUp(self):
+        super().setUp()
+        self.git_project()
+        self.run_loop("start", "add a flag", "--check", PASS_CMD)
+
+    def test_memory_in_engram(self):
+        code, out, err = self.run_loop("lesson", "--captured", "engram:12", "--form", "memory")
+        self.assertEqual((code, out["lesson"]["form"]), (0, "memory"), err)
+
+    def test_note_points_to_engram(self):
+        code, _, err = self.run_loop("lesson", "--captured", "docs/learnings/x.md", "--form", "note")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Engram", err)
+
+    def test_check_and_standard_as_before(self):
+        for form in ("check", "standard"):
+            code, _, err = self.run_loop("lesson", "--captured", "tests/test_x.py", "--form", form)
+            self.assertEqual(code, 0, err)
+
+
 if __name__ == "__main__":
     unittest.main()

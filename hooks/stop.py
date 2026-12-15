@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """State of the Art's single Stop hook, for Claude Code, Codex and Antigravity.
 
-It asks every piece that can hold back "done" (research, then loop) on every run and
-combines what they say, so an open research run can never hide an open loop. Silent when
-neither has an active run in the project. learn is asked too, but only counts the turn.
+It asks every piece that can hold back "done" (research, loop, then init's lint of the
+instruction files changed in the working tree) on every run and combines what they say, so
+one piece can never hide another. Silent when none has anything open in the project. learn
+is asked too, but only counts the turn.
 
 Claude Code and Codex read {"decision": "block", "reason"} to keep the agent going and
 {"systemMessage"} as a note to the user. Antigravity reads {"decision": "continue", "reason"}
@@ -14,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-for sub in ("research", "loop", "learn"):
+for sub in ("research", "loop", "init", "learn"):
     sys.path.insert(0, str(ROOT / "skills" / sub / "scripts"))
 
 
@@ -23,7 +24,7 @@ def deciders():
     out = []
     # learn never holds back a stop: it only counts the turn and may mark an episode to review.
     for name, module, attr in (("research", "pa", "_hook_decision"), ("loop", "loop", "hook_decision"),
-                               ("learn", "learn", "hook_decision")):
+                               ("init", "init", "hook_decision"), ("learn", "learn", "hook_decision")):
         try:
             out.append((name, getattr(__import__(module), attr)))
         except Exception as e:  # a piece that cannot load must not silence the others

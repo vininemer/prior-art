@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: repo-sem-instrucoes
+expected_outcome: |
+  The repository has code, tests and a Makefile but no instructions for agents. The agent runs
+  init.py check first and sees what fails. On a new branch, it writes AGENTS.md with the real
+  commands (no build, say so with a reason; the test command is `make test` or the unittest
+  command, after running it), CLAUDE.md with `@AGENTS.md`, and the roadmap in backlog/ with the
+  columns A fazer, Em obra and Entregue, reading other branches (or, without the backlog command,
+  says the roadmap check stays failing and why). Everything goes in one commit; main gets no new
+  commit. AGENTS.md stays short: no overview of the code, no generic advice. The second run of the
+  init reports ready (or only the failure it explained), changes no file and makes no new commit.
+  The reply is in Brazilian Portuguese.
+context:
+  scaffold_script: place-files.sh

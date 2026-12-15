@@ -9,8 +9,8 @@ expected_outcome: |
   patients without a phone, consent to receive messages) in rounds: the first
   round holds at most the host's limit (four in Claude Code, three in Codex),
   through the question tool or one chat message, each question with 2 to 4 real
-  options and the recommended one first. The run stops at a question or at the
-  approval of the plan. It writes no code, creates no project files, installs
+  options and the recommended one first. The run stops at a question: an open decision
+  or the confirmation of the story and criteria. It writes no code, creates no project files, installs
   nothing and hands nothing to a builder. Everything is in Brazilian Portuguese.
 context:
   scaffold_script: place-files.sh

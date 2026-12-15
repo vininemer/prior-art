@@ -14,7 +14,7 @@ Write `brief.md`, `candidates.md`, `report.md` and your reply in the user's lang
 
 ## Steps
 
-1. **Start.** `pa.py start "<topic in a few words>"` (add `--mode quick` or `--mode deep`). Quick mode needs any two lanes, two full reads and two independent sources, and stops after at most three rounds; the report is the same, only shorter. If a quick run turns up more than the question can settle, say so and offer a fast run. Done when it prints the run dir.
+1. **Start.** `pa.py start "<topic in a few words>"` (add `--mode quick` or `--mode deep`). Quick mode needs any two lanes, two full reads and two independent sources, and stops after at most three rounds; the report is the same, only shorter. If a quick run turns up more than the question can settle, say so and offer a fast run. The run belongs to your session, read from `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`; in Antigravity, pass `--session <conversation id>`, so the Stop hook never holds back another session in the same folder. Done when it prints the run dir.
 
    **Quick mode replaces steps 4 to 7.** Search only for the options the user named, in the two lanes where the answer lives (usually `libraries` or `oss` for the options themselves and `discussion` for what broke), with no `variants` or `similar` unless the user named a tool for a place. Read at least one source per named option in full, and run one counter search on the option you lean toward. `candidates.md` lists the named options and anything else the searches named, one line each. The report keeps its sections, shorter. `round` refuses a fourth round: when three were not enough, run `finish --incomplete` and say what is missing.
 

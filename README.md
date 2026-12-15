@@ -8,16 +8,17 @@ My own set of skills, rules and hooks for coding agents (Claude Code, Codex and 
 
 ## The pieces
 
-Seven pieces, each one a skill that started from the open-source tool that already did the job best, then combined with parts of others and improved. Each skill's `UPSTREAM.md` names its sources and commits, and [`CREDITS.md`](CREDITS.md) lists them all.
+Eight pieces, each one a skill that started from the open-source tool that already did the job best, then combined with parts of others and improved. Each skill's `UPSTREAM.md` names its sources and commits, and [`CREDITS.md`](CREDITS.md) lists them all.
 
 | Piece | What it does | Base, and what it combines |
 |---|---|---|
 | **research** | How existing systems solve a problem, before building; a verdict mode for small questions | this repository's own prior-art |
-| **plan** | Brainstorm and plan: questions in rounds of at most four, a plain summary and a map first, a check for every acceptance criterion | Compound Engineering's brainstorm and plan; Matt Pocock's grilling, Superpowers' brainstorming, zeroshot's plan |
+| **plan** | You confirm only a short story and its acceptance criteria; the AI writes the smallest plan that meets them, and a reviewer from another model family approves it | Compound Engineering's brainstorm and plan; Writ's contract, ponytail's lazy senior developer, Matt Pocock's grilling, Superpowers' brainstorming, zeroshot's plan |
 | **orchestrate** | Sends each job to the model `roles.md` names for it, through T3; stops instead of falling back; says who did what | t3-pstack (only its orchestration); Compound Engineering's work |
 | **review** | Reviews code, plans and docs with fresh reviewers, at least one from another model family, or reports BLOCKED | Compound Engineering's code review; egm, ponytail-review, Matt Pocock's code review |
 | **style** | The smallest change that solves the task, and prose without AI voice in which every fact survives | ponytail; Compound Engineering's noslop |
-| **loop** | Plan, work, review, capture the lesson, repeat, up to a pull request; holds back "done" until review ran and the checks pass | Compound Engineering's lfg and compound |
+| **loop** | Plan, work, review, capture the lesson, repeat, up to a pull request; holds back "done" until review ran, the checks pass and a verifier checked every criterion | Compound Engineering's lfg and compound; Writ's independent verifier |
+| **init** | Leaves a repository ready for agents (one short agent file with real build and test commands, a roadmap that opens in T3) and keeps instruction files short with a lint the Stop hook runs | Factory's and MinimumCD's binary checks; vLLM's line budget, AGENTS.md Doctor's truth checks, Backlog.md |
 | **learn** | Learns from real sessions, tools included; a learned change goes live only after a with/without test, another model's opinion and your approval | autoharness; Harness²'s lesson record, Hermes Agent's curator |
 
 Plus the always-on [rules](#rules), one [installer](#install) and the setup for [T3 Code](docs/t3-code.md).
@@ -75,6 +76,8 @@ python install.py
 ```
 
 One command installs the plugin, from the folder you cloned, in each of the three agents it finds, plus the always-on rules (see [Rules](#rules)) and, when you have none, the sample `roles.md` that says which model does which job (see [T3 Code](docs/t3-code.md)). To update: `git pull` and run it again. `python install.py --dry-run` shows what it would do and changes nothing. `python install.py --undo` removes the plugin, the rule copies and the marked block. It touches nothing else, so it keeps no backup.
+
+When they are missing, it also installs two tools: [Backlog.md](https://github.com/MrLesk/Backlog.md) (the roadmap, through npm) and [Engram](https://github.com/Gentleman-Programming/engram) (the memory, through Go, then Engram's own setup in each agent it finds; memory stays on your computer). With T3 Code it copies the after-merge workflow into `~/.t3/workflows/`; T3 runs it only with Settings → Labs → Workflows on. `--undo` leaves Backlog.md and Engram installed: `npm rm -g backlog.md` removes the first; for Engram, remove its entry from each agent first (the steps are at the top of `install.py`), then delete `engram` from Go's bin folder.
 
 Each agent's own commands also work. Antigravity still gets the rules, from the plugin; Claude Code and Codex don't:
 
@@ -146,7 +149,7 @@ The skill answers in the language you write in.
 
 ### plan
 
-"Let's plan the monthly report export", or "brainstorm how we could add reminders". It reads the code before asking, asks the open decisions in rounds through the agent's question tool (recommended option first), compares approaches and writes a plan that opens in plain words with a small map, gives every acceptance criterion its check and leaves technical details for the end. Nothing is built until you approve; approval is written in the plan as `status: approved`. Plans are kept outside the project, in `~/.state-of-the-art/plans/<project>/`, unless you ask for `docs/plans/`.
+"Let's plan the monthly report export", or "brainstorm how we could add reminders". It reads the code before asking and asks only about what to build and why. You read and confirm one screen: a short story and its acceptance criteria (a small bug gets one line and at most 3). The AI then writes the smallest plan that meets them, with a check for every criterion, and a reviewer from another model family approves it; you are called again only after 3 rejections in a row or when the story or a criterion would change. When the repository has a roadmap, your confirmed story becomes its item. Plans are kept outside the project, in `~/.state-of-the-art/plans/<project>/`, unless you ask for `docs/plans/`.
 
 ### orchestrate
 
@@ -162,7 +165,11 @@ Always on, through the `style` rule: the smallest complete change, replies you u
 
 ### loop
 
-"Take it all the way to a PR", or "keep going until it works". Plan, work, review and lesson, cycle after cycle (or one pass in `pr` mode). The Stop hook holds back "done" until a review and the project's own check passed on the same revision, at most 3 times; then it says the work is incomplete and what is missing. Merge, force-push and deleting data stay with you. Lessons go to `docs/learnings/` in their cheapest durable form, and a pending lesson never delays a delivery.
+"Take it all the way to a PR", or "keep going until it works". Plan, work, review and lesson, cycle after cycle (or one pass in `pr` mode). The Stop hook holds back "done" until a review and the project's own check passed on the same revision, at most 3 times; then it says the work is incomplete and what is missing. With a plan, a verifier that wrote none of the code also checks every acceptance criterion before the pull request, and the criteria only a person can check are listed for you. Merge, force-push and deleting data stay with you. A lesson takes its cheapest durable form: a test or lint rule, a coding standard, or a memory in Engram for this repository or for all of them. A pending lesson never delays a delivery.
+
+### init
+
+"Prepare this repository for AI", or `/state-of-the-art:init`. It measures pass-or-fail checks (an `AGENTS.md` with real build and test commands, `CLAUDE.md` pointing to it, a roadmap in `backlog/`, instruction files within 200 lines, 300 for references, with no broken paths or commands), fixes what fails in one commit on a new branch, and changes no file when everything passes. In T3 Code it also adds a Roadmap button that opens the board, and registers the repository for the after-merge workflow, which moves the story to Entregue and opens a small pull request when a doc became wrong. From then on, the Stop hook lints the instruction files an agent changed and holds it back, at most 3 times, while they fail.
 
 ### learn
 

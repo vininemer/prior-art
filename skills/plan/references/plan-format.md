@@ -20,6 +20,8 @@ date: <YYYY-MM-DD>
 status: draft
 ---
 
+(`plan.py confirm` adds `contract`, `contract_hash` and `task`; `plan.py verdict` adds `approved_by` and `rejections`.)
+
 # <Short title>
 
 <What changes in practice, in everyday words. Why this path. What can go wrong.
@@ -40,6 +42,10 @@ flowchart LR
   end
   A --> B --> C
 ```
+
+## Story
+
+<Who wants what, and why: one or two sentences, the user's words where possible. One line for a small bug.>
 
 ## Goal
 
@@ -89,6 +95,10 @@ The reader is the user, not the builder. In everyday words, in the user's langua
 ## The map
 
 A short `mermaid` diagram: where things are today, what comes in, and where we end up. A handful of boxes, labeled in the user's words. It complements the text and never replaces it: everything the map shows is also said in words. A second diagram of how the parts fit (components, a sequence, a state machine) belongs in Technical details, under Design, when the shape is hard to follow in prose: 3 or more components talking to each other, 3 or more steps of a protocol, 3 or more states, or 3 or more decision points.
+
+## Story and contract
+
+The Story section and the acceptance criteria (each without its check) are the contract the user confirms ([contract.md](contract.md)). They fit on one screen: the story's lines plus one line per criterion, at most 30, and `plan.py check` enforces it. The checker recognizes the heading "Story", "História", "Historia" or "Histoire"; in any other language, put the line `<!-- story -->` right before it. After the user's yes, `plan.py confirm` records the contract's fingerprint; editing the story or a criterion afterwards makes it `changed`, while editing a check does not.
 
 ## Goal
 
@@ -189,8 +199,8 @@ The last section. It holds everything a builder needs that the user does not nee
 
 ## A short plan in the chat
 
-The same order, smaller: the opening block, a tiny map, the acceptance criteria with their checks, the steps, any decision the builder must honor, and a short Technical details section with the files and the verification command. No frontmatter and no file unless the user asks for one.
+The same order, smaller: the opening block, a tiny map, the story, the acceptance criteria with their checks, the steps, any decision the builder must honor, and a short Technical details section with the files and the verification command. No frontmatter and no file unless the user asks for one.
 
 ## Status
 
-`status` in the frontmatter is `draft` while you write, `needs-input` while a blocking question is open, and `approved` only after the user approved this version. It tells whoever builds the plan next whether this exact version was approved; the full rule, including how a builder checks it and what counts for a plan in the chat, is "What counts as approved" in [SKILL.md](../SKILL.md).
+`status` in the frontmatter is `draft` while you write, `needs-input` while a blocking question is open, and `approved` only after a reviewer from another model family approved this version through `plan.py verdict`, with the contract the user confirmed unchanged. It tells whoever builds the plan next whether this exact version was approved; the full rule, including how a builder checks it and what counts for a plan in the chat, is "What counts as approved" in [SKILL.md](../SKILL.md).

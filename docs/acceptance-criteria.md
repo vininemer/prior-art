@@ -44,14 +44,14 @@ flowchart LR
 - **Language:** the repository, skills, scripts and docs are in English. User-facing docs also ship in Portuguese. English and Portuguese are the default languages, and the kit answers in the user's language.
 - **Start from what exists (replaces "rewrite everything", after the council):** each piece starts from the existing solution that already does it best. Its files are copied into State of the Art with their license, and `UPSTREAM.md` records the source repository, commit and path. Then we combine it with parts of other solutions and improve it. New code is written only where nothing exists. Why: not reinventing the wheel. The council's synthesis designed a learning procedure from scratch; that design is not adopted.
 - **v1 pieces:** research, plan, orchestrate, review, style, loop, and learn (added after the council). Each has a base in section 4.
-- **Cleanup now:** third-party workflow plugins and skills are removed right away, with a backup, without waiting for the new pieces. Exceptions: last30days stays, and Hindsight stays until the study decides on memory.
+- **Cleanup now:** third-party workflow plugins and skills are removed right away, with a backup, without waiting for the new pieces. Exceptions: last30days stays, and the memory plugin of the time stayed until the study decided on memory.
 - **License:** MIT.
 - **Acceptance in this first round:** tests and opinions (the council's and the author's), with no fixed pass-rate thresholds.
 - **Shape (after the harness survey):** State of the Art is a package of skills, rules, hooks and settings that each agent program loads: Claude Code, Codex and Antigravity, and pi or Hermes if wanted. It is not a fork of pi, Hermes or any other agent program. Why: each model works best in its own lab's agent program, and a fork has to keep up with the original on its own.
 - **No backup (author, 2026-12-14):** the installer changes only its own folder and its own marked block, so `--undo` removes exactly those and no copy of anyone's config is kept. Why: the author said a backup is not needed.
 - **Rules through each agent's own mechanism:** Antigravity loads `rules/` from the plugin; Claude Code reads `~/.claude/rules/` recursively, so the copies go in a folder of their own; only Codex needs a marked block, in `~/.codex/AGENTS.md`. The marker style is the one Context7's setup already uses. rulesync and ruler were checked and not used: both write the whole `AGENTS.md` and `GEMINI.md`, which would erase rules that are not ours.
 - **Version (author, 2026-12-14):** the first State of the Art release is 0.0.1, not 1.0.0. The 0.5.0 and 0.6.0 numbers used while renaming are dropped; the manifests say 0.0.1 from now on.
-- **Memory:** keep Hindsight, installed by its own package in each agent. All three council members and the memory survey recommend it, and the author kept it through the cleanup. State of the Art does not install or configure it (`docs/t3-code.md`).
+- **Memory (author, 2026-12-15; replaces the 2026-12-14 decision to keep the memory plugin of the time):** Engram (`Gentleman-Programming/engram`, MIT), one binary and one SQLite file on this computer, with no cloud. `install.py` installs it and runs Engram's own setup for Claude Code, Codex and Antigravity. Lessons that are facts or rules go there, `scope: project` for one repository and `scope: personal` for every one. The old plugin was turned off and its data deleted; its pages for this project were nearly empty, so nothing was migrated.
 - **Learning:** autoharness is the base for `learn`, combined with Harness²'s lesson record and Hermes Agent's curator (section 4).
 - **Bases per piece:** as listed in section 4, proposed after the council and accepted by the author on 2026-12-14, with one correction from the author: from t3-pstack only the orchestration part comes in, under our own names.
 - **Mindset: it learns.** Like Harness² (Google Cloud AI Research), State of the Art treats its own files as the thing that improves, with model weights fixed: rules, skills, memory, roles, scripts and hooks. Changes are kept on evidence from runs, and lessons are kept with that evidence. This shape fits the Shape decision: Harness² also improves a harness made of files around a model it does not change.
@@ -67,7 +67,7 @@ Each item says how to check it. Version 0.0.1 ships when every box is ticked.
 - [x] Each member's report is saved in `docs/study/council/member-<letter>.md`, with the letter drawn at random. For each candidate it says what to take, what to leave and why, and every claim links to the file or page the member read. Reports name no model or provider; anything that does is redacted before the synthesis.
 - [x] The synthesis is written by Opus in a new session that does not know which providers sat on the council or which one wrote which report. It reads the member reports, the two surveys and the sources they cite, and not this file, which names the council. The key from letter to provider stays outside the repository until the synthesis is done. The key is now in `docs/study/council/README.md`.
 - [x] `docs/study/synthesis.md` lists where the three agree, where they disagree, and a recommendation for each of the six pieces, for memory and for learning.
-- [x] The memory question has an answer: keep Hindsight or replace it with another memory system that reaches every agent program the package supports. Adopting a harness for its memory is out, given the Shape decision.
+- [x] The memory question has an answer: keep the memory plugin of the time or replace it with another memory system that reaches every agent program the package supports. Adopting a harness for its memory is out, given the Shape decision.
 - [x] The learning question has an answer: which existing solution from the "Harnesses that learn" list is the base for learning. Proposed: autoharness (see learn in section 4).
 - [x] The author's decision for each piece, for memory and for learning is written in this file, under Decisions.
 
@@ -117,7 +117,7 @@ Per piece:
 
 - [x] `docs/t3-code.md` explains how the kit uses T3: agent instances, `delegate_task`, `roles.md`, the MCP gateway, workflows and worktrees, and what works without T3.
 - [x] A sample `roles.md` ships in the repository (`skills/orchestrate/roles.md`), and the installer copies it to `~/.config/state-of-the-art/roles.md` without overwriting an existing one, pointing each role at the user's own T3 instance ids (`tests/test_install.py`).
-- [x] Each MCP server is configured in one place, the T3 gateway. The exception is a server that only works in one agent, listed with the reason. Done on 2026-12-14: the gateway has graphify, context7, deepwiki, exa, tavily, craft-anything, rust-anything, cua, cua-driver, rea and repomix (off, as it was); the copies in Claude Code (context7, craft-anything, cua, cua-driver, rea), Codex (context7, craft-anything, cua, rea) and Antigravity (deepwiki, graphify, repomix) were removed. A copy of graphify put back in Antigravity's own config hid the gateway's under T3 and failed without its sign-in, so it was taken out again (`docs/t3-code.md`). What stays inside an agent, and why (`docs/t3-code.md`): Hindsight and magpie, which their own tools install and rewrite in each agent; pencil, whose launch command names the agent; Codex's built-in servers and disabled entries another tool added; claude.ai account connectors; servers that come inside a vendor's plugin (Antigravity's Context7, Tavily, Supabase, Cloudflare, Vercel and Mobbin plugins); and servers one project sets for itself. A copy of each config as it was is in `~/.state-of-the-art/mcp-record/2026-12-14/`.
+- [x] Each MCP server is configured in one place, the T3 gateway. The exception is a server that only works in one agent, listed with the reason. Done on 2026-12-14: the gateway has graphify, context7, deepwiki, exa, tavily, craft-anything, rust-anything, cua, cua-driver, rea and repomix (off, as it was); the copies in Claude Code (context7, craft-anything, cua, cua-driver, rea), Codex (context7, craft-anything, cua, rea) and Antigravity (deepwiki, graphify, repomix) were removed. A copy of graphify put back in Antigravity's own config hid the gateway's under T3 and failed without its sign-in, so it was taken out again (`docs/t3-code.md`). What stays inside an agent, and why (`docs/t3-code.md`): the memory server and magpie, which their own tools install and rewrite in each agent; pencil, whose launch command names the agent; Codex's built-in servers and disabled entries another tool added; claude.ai account connectors; servers that come inside a vendor's plugin (Antigravity's Context7, Tavily, Supabase, Cloudflare, Vercel and Mobbin plugins); and servers one project sets for itself. A copy of each config as it was is in `~/.state-of-the-art/mcp-record/2026-12-14/`.
 - [x] The kit has a single Stop hook, which serves research and loop and stays silent when neither is active (`hooks/stop.py`, `tests/test_hooks.py`). It asks both on every run and combines what they say, so one cannot hide the other; learn is asked too but only counts the turn.
 - [x] If the kit injects text at session start, it is at most 15 lines and says that the user's instructions win. It injects none.
 - [x] The memory decision from the study (section 1) is applied and documented in `docs/t3-code.md`.
@@ -145,61 +145,7 @@ Per piece:
 
 ## Study list
 
-Licenses, stars and last activity were checked on GitHub on 2026-12-14. The author can add or drop items before the council starts.
-
-**Harnesses that learn** (the mindset; the council reads these first)
-- Harness²: `google-research/harness2` (Apache-2.0, about 28,800 stars), Google Cloud AI Research, paper at https://arxiv.org/abs/2610.14224. For each task it proposes edits to the harness's files, runs the task with each candidate, and composes the next version from the differences, with no answer key. After each task it keeps the adopted harness and the lessons in a library, each with an `EXPERIENCE.md` (situation, lesson, evidence); thin evidence means nothing is kept. It runs on OpenCode and Codex. Caveats: the gains are the authors' own benchmarks in a preprint, every step costs extra runs, and a DataCamp tutorial (https://www.datacamp.com/tutorial/google-harness-2-tutorial) got a refined harness that scored 34.79 points worse.
-- Hermes Agent's learning loop: `NousResearch/hermes-agent` (MIT). It creates skills from experience, improves them during use and searches its own past sessions.
-- autoharness: `tigerless-labs/autoharness` (MIT, about 10,000 stars). Learns skills from real Claude Code sessions, merges same-scenario skills, prunes unused ones, and touches only the skills it wrote.
-- ACE, Agentic Context Engineering: `ace-agent/ace` (Apache-2.0). Grows an itemized playbook instead of rewriting the whole context, which it warns causes "context collapse".
-- S-Code: paper at https://arxiv.org/abs/2612.07455. Verified repairs become short "Experiences" admitted only after approval; the authors report 10.6 and 12.0 points over no memory.
-- Small projects, read for ideas: `edwinidrus/dragonhoard` (lessons pass a screen, a judge and the author), `leandromaiam-code/self-learning-agent` (a learned skill ships only if it would have solved real past sessions), `ashutoshsinghpr7/wikiskill` (for Hermes), `qybaihe/dshrsi`, `e13ven-arch/reharness`, and the ngrok post on a self-improving coding agent (https://ngrok.com/blog/bmo-self-improving-coding-agent).
-
-**Workflow kits**
-- Superpowers: `obra/superpowers` (MIT)
-- gstack: `garrytan/gstack` (MIT)
-- pstack for T3: `chhoumann/t3-pstack` (MIT)
-- Compound Engineering: `EveryInc/compound-engineering-plugin` (MIT)
-- Matt Pocock's skills: `mattpocock/skills` (MIT)
-- ECC: `affaan-m/ECC` (MIT)
-- Spec Kit: `github/spec-kit` (MIT)
-- BMAD Method: `bmad-code-org/BMAD-METHOD` (MIT; GitHub does not detect it because the file has an extra line)
-- Agent OS: `buildermethods/agent-os` (MIT, last push October 2026)
-- deer-flow: `bytedance/deer-flow` (MIT)
-
-**Focused tools**
-- ponytail: `DietrichGebert/ponytail` (MIT)
-- egm: `google/elephant-goldfish-model` (Apache-2.0)
-- visual-explainer: `nicobailon/visual-explainer` (MIT)
-- floorplan: `haydenschmitty/floorplan` (MIT)
-- zeroshot: `the-open-engine/zeroshot` (MIT), found by the council; requirements-interview: source repository still to be found
-
-**Memory** (survey: [docs/study/survey-memory.md](study/survey-memory.md); the survey recommends keeping Hindsight and extending it)
-- Hindsight: `hindsightai/hindsight` (MIT), installed today through its coding-agents package
-- backsight: `Barben360/backsight` (MIT), Hindsight self-hosted on Windows, with a tool to retire wrong memories
-- mem0: `mem0ai/mem0` (Apache-2.0); its plugins for the three agents need a hosted Mem0 key
-- Letta: `letta-ai/letta` (Apache-2.0), plus the harness Letta ships, Letta Code (`letta-ai/letta-code`, Apache-2.0, git-tracked memory, cloud by default)
-- Graphiti: `getzep/graphiti` (Apache-2.0), MCP only
-- claude-mem: `thedotmack/claude-mem` (Apache-2.0), installs into T3 directly; telemetry on by default
-- basic-memory: `basicmachines-co/basic-memory` (AGPL-3.0)
-- agentmemory: `rohitg00/agentmemory` (Apache-2.0)
-- ai-memory: `akitaonrails/ai-memory` (MIT), markdown in git, flags contradictions
-- Engram: `Gentleman-Programming/engram` (MIT), one binary and one SQLite file, reviews stale entries
-- MemPalace: `MemPalace/mempalace` (MIT)
-- Community signal to weigh: several reports say memory plugins inject a lot and help little, and some people turn memory off and keep `AGENTS.md` plus a progress file
-
-**Harnesses** (survey: [docs/study/survey-harness.md](study/survey-harness.md)). The Shape decision rules out forking one; they are studied for ideas to borrow and as optional extra agent programs the package can load into.
-
-T3 runs any agent that speaks the Agent Client Protocol (ACP) as a provider instance; Hermes already runs this way. Upstream T3 also has built-in providers for pi and OpenCode.
-
-- Hermes Agent: `NousResearch/hermes-agent` (MIT; GitHub does not detect it), already set up as a T3 provider instance
-- t3code-hermes: `NateWeav/t3code-hermes` (MIT), a T3 fork with Hermes as a provider and panels for memory, skills and scheduled tasks
-- pi: `earendil-works/pi`, formerly `badlogic/pi-mono` (MIT, about 16,500 forks)
-- oh-my-pi: `can1357/oh-my-pi` (MIT), a pi fork with LSP, debugger, built-in memory (including Hindsight) and an ACP mode; it reads Claude Code and Codex skills
-- pi-acp: `svkozak/pi-acp` (MIT), the ACP adapter for pi in the official registry; it does not pass MCP servers through to pi
-- OpenCode: `anomalyco/opencode` (MIT), built into upstream T3, with the fullest ACP support in the registry
-- Goose, Cline, Kilo, Qwen Code, Gemini CLI, fast-agent and DeepAgents: in the ACP registry, not studied yet
-- Others the council proposes
+The list the council studied (licenses, stars and activity as of 2026-12-14) is in [study/study-list.md](study/study-list.md).
 
 ## Remove, keep, under study
 
@@ -214,7 +160,11 @@ T3 runs any agent that speaks the Agent Client Protocol (ACP) as a provider inst
 
 **Keep** (tools, not workflow): last30days (Claude Code plugin and Codex skill), cua, craft-anything, rust-anything, rea, gui-automation, supercomputer, the t3-workflows skill, Context7, the vendor plugins (OpenAI, Supabase, Cloudflare, Vercel, Tavily, Mobbin), the company's work hooks, and skill-creator itself.
 
-**Under study:** Hindsight. It stays installed until the study decides on memory.
+**Memory:** decided on 2026-12-15: Engram (see Decisions).
+
+## The new method (2026-12-15)
+
+The author found that no person can keep reading and approving long plans, so the method changed: the person confirms only the story and its acceptance criteria, the AI writes the plan, a reviewer from another model family approves it, and a verifier who did not write the code checks every criterion at the end. A new piece, `init`, leaves each repository ready for agents and keeps its instruction files short, with a lint the Stop hook runs. The roadmap lives in each repository with Backlog.md and opens inside T3; after a merge, a T3 workflow moves the story to Entregue and opens a small pull request when a doc became wrong. Memory moved to Engram (see Decisions). The eight stories and their criteria are in [`backlog/`](../backlog/) (TASK-1 to TASK-8).
 
 ## Out of v1
 

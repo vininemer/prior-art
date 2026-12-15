@@ -5,7 +5,7 @@ description: Turn what happened in real work sessions into lessons and learned s
 
 # Learn
 
-Find durable lessons in the sessions the hooks captured, keep a lesson only when the session itself proves it, and turn it into the cheapest form that works: a learned skill, a script, or a suggested hook. Nothing goes live on its own: every change is tried with and without it, a model from another family gives its opinion, and the user approves the exact change. The version without the change wins any tie.
+Find durable lessons in the sessions the hooks captured, keep a lesson only when the session itself proves it, and turn it into the cheapest form that works. A fact or a rule with no procedure behind it is saved in Engram (`references/reflect.md` says how) and closes its episode. A procedure becomes a learned skill, a script, or a suggested hook, and nothing of that goes live on its own: every change is tried with and without it, a model from another family gives its opinion, and the user approves the exact change. The version without the change wins any tie.
 
 `learn.py` lives in this skill's `scripts/` folder. Call it with any Python 3 (`python3`, `python`, or `py -3` on Windows) from the user's project root. Everything it writes lives in `~/.state-of-the-art/learned/` (`$STATE_OF_THE_ART_HOME/learned/`), never in the project and never in the plugin folder, so updating the plugin keeps every lesson. Follow its output over your own sense of being done: when it refuses something, fix it or drop it; do not work around it.
 
@@ -35,7 +35,7 @@ Answer the user, and write lessons (`--situation`, `--lesson`), in the user's la
 
 8. **The user approves the exact change.** Show the full output of `learn.py show <id>` to the user (send it in full before asking, so they read the diff, the trial and the opinion), then ask through the native question tool: apply it, or not, recommended option first with your reason. Stop there until they answer. Only on a yes: `learn.py approve <id> --hash <hash> --note "<their answer>"`. It checks the hash again, checks that the trial and the opinion were for this exact version and that the live skill has not changed since, lands the change, keeps the previous version, logs it in the skill's ledger and copies the skill into the agents' skill folders. Never run `approve` without the user's yes in this conversation. Done when the change is applied, suggested, or turned down.
 
-9. **Reply.** Tell the user, in their language: the lessons kept (situation, lesson, evidence), what went live and where, what was suggested for files learn does not own, what was dropped and why (a tie keeps the old version), and which agent and model did each step (author, trial runs, reviewer).
+9. **Reply.** Tell the user, in their language: the lessons kept (situation, lesson, evidence), the ones saved, updated or deleted in Engram, what went live and where, what was suggested for files learn does not own, what was dropped and why (a tie keeps the old version), and which agent and model did each step (author, trial runs, reviewer).
 
 ## Tidying the library
 

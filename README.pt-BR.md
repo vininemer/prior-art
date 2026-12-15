@@ -8,16 +8,17 @@ Meu próprio conjunto de skills, regras e hooks para agentes de código (Claude 
 
 ## As peças
 
-Sete peças, cada uma uma skill que partiu da ferramenta open source que já fazia o trabalho melhor e depois foi combinada com partes de outras e melhorada. O `UPSTREAM.md` de cada skill diz as fontes e os commits, e o [`CREDITS.md`](CREDITS.md) lista todas.
+Oito peças, cada uma uma skill que partiu da ferramenta open source que já fazia o trabalho melhor e depois foi combinada com partes de outras e melhorada. O `UPSTREAM.md` de cada skill diz as fontes e os commits, e o [`CREDITS.md`](CREDITS.md) lista todas.
 
 | Peça | O que faz | Base, e o que combina |
 |---|---|---|
 | **research** | Como sistemas existentes resolvem um problema, antes de construir; um modo veredito para perguntas pequenas | o prior-art deste próprio repositório |
-| **plan** | Brainstorm e plano: perguntas em rodadas de no máximo quatro, resumo simples e mapa primeiro, uma verificação para cada critério de aceite | brainstorm e plan do Compound Engineering; grilling do Matt Pocock, brainstorming do Superpowers, plan do zeroshot |
+| **plan** | Você confirma só uma história curta e os critérios de aceite; a IA escreve o menor plano que os cumpre, e um revisor de outra família de modelos aprova | brainstorm e plan do Compound Engineering; contrato do Writ, o dev sênior preguiçoso do ponytail, grilling do Matt Pocock, brainstorming do Superpowers, plan do zeroshot |
 | **orchestrate** | Manda cada trabalho para o modelo que o `roles.md` define, pelo T3; para em vez de trocar de modelo; diz quem fez o quê | t3-pstack (só a orquestração); work do Compound Engineering |
 | **review** | Revisa código, planos e documentos com revisores sem contexto, pelo menos um de outra família de modelos, ou diz BLOCKED | code review do Compound Engineering; egm, ponytail-review, code review do Matt Pocock |
 | **style** | A menor mudança que resolve a tarefa, e texto sem cara de IA em que todo fato sobrevive | ponytail; noslop do Compound Engineering |
-| **loop** | Planejar, executar, revisar, registrar a lição, repetir, até um pull request; segura o "pronto" até a revisão rodar e as verificações passarem | lfg e compound do Compound Engineering |
+| **loop** | Planejar, executar, revisar, registrar a lição, repetir, até um pull request; segura o "pronto" até a revisão rodar, as verificações passarem e um verificador conferir cada critério | lfg e compound do Compound Engineering; verificador independente do Writ |
+| **init** | Deixa um repositório pronto para agentes (um arquivo curto com os comandos reais de build e de teste, um roadmap que abre no T3) e mantém os arquivos de instruções curtos com um lint que o gancho de parada roda | checagens binárias da Factory e da MinimumCD; teto de linhas do vLLM, checagens do AGENTS.md Doctor, Backlog.md |
 | **learn** | Aprende com sessões reais, inclusive o uso de ferramentas; uma mudança aprendida só entra depois de teste com e sem, opinião de outro modelo e sua aprovação | autoharness; registro de lições do Harness², curador do Hermes Agent |
 
 Além disso, as [regras](#regras) fixas, um [instalador](#instalar) e a configuração do [T3 Code](docs/t3-code.pt-BR.md).
@@ -75,6 +76,8 @@ python install.py
 ```
 
 Um comando instala o plugin, a partir da pasta clonada, em cada um dos três agentes que encontrar, e também as regras fixas (veja [Regras](#regras)) e, se você ainda não tiver um, o `roles.md` de exemplo, que diz qual modelo faz qual trabalho (veja [T3 Code](docs/t3-code.pt-BR.md)). Para atualizar: `git pull` e rode de novo. `python install.py --dry-run` mostra o que faria sem mudar nada. `python install.py --undo` remove o plugin, as cópias das regras e o bloco marcado. Ele não mexe em mais nada, então não guarda backup.
+
+Quando faltam, ele também instala duas ferramentas: o [Backlog.md](https://github.com/MrLesk/Backlog.md) (o roadmap, pelo npm) e o [Engram](https://github.com/Gentleman-Programming/engram) (a memória, pelo Go, e depois a configuração do próprio Engram em cada agente que encontrar; a memória fica no seu computador). Com o T3 Code, ele copia o workflow de depois do merge para `~/.t3/workflows/`; o T3 só roda com Configurações → Labs → Workflows ligado. O `--undo` deixa o Backlog.md e o Engram instalados: `npm rm -g backlog.md` remove o primeiro; para o Engram, tire antes a entrada dele de cada agente (os passos estão no começo do `install.py`) e depois apague o `engram` da pasta bin do Go.
 
 Os comandos de cada agente também funcionam. O Antigravity continua recebendo as regras, pelo plugin; o Claude Code e o Codex não:
 
@@ -146,7 +149,7 @@ A skill responde na língua em que você escreve.
 
 ### plan (planejar)
 
-"Vamos planejar a exportação do relatório mensal" ou "vamos pensar em como adicionar lembretes". Ela lê o código antes de perguntar, faz as perguntas em aberto em rodadas pela ferramenta de perguntas do agente (opção recomendada primeiro), compara caminhos e escreve um plano que abre em palavras simples com um mapa pequeno, dá a cada critério de aceite a sua verificação e deixa os detalhes técnicos para o fim. Nada é construído antes da sua aprovação, que fica escrita no plano como `status: approved`. Os planos ficam fora do projeto, em `~/.state-of-the-art/plans/<projeto>/`, a não ser que você peça `docs/plans/`.
+"Vamos planejar a exportação do relatório mensal" ou "vamos pensar em como adicionar lembretes". Ela lê o código antes de perguntar e pergunta só sobre o que construir e por quê. Você lê e confirma uma tela só: uma história curta e os critérios de aceite (um bug pequeno tem uma linha e no máximo 3 critérios). Depois a IA escreve o menor plano que cumpre esses critérios, com uma verificação para cada um, e um revisor de outra família de modelos aprova; você só é chamado de novo depois de 3 reprovações seguidas ou quando a história ou um critério precisaria mudar. Quando o repositório tem roadmap, a história confirmada vira o item dele. Os planos ficam fora do projeto, em `~/.state-of-the-art/plans/<projeto>/`, a não ser que você peça `docs/plans/`.
 
 ### orchestrate (distribuir o trabalho)
 
@@ -162,7 +165,11 @@ Sempre ligada, pela regra `style`: a menor mudança completa, respostas que se e
 
 ### loop (ciclo de trabalho)
 
-"Faz tudo até o PR" ou "continua até funcionar". Planejar, fazer, revisar e tirar a lição, ciclo após ciclo (ou uma passada só, no modo `pr`). O gancho de parada segura o "pronto" até uma revisão e a checagem do próprio projeto passarem na mesma revisão do código, no máximo 3 vezes; depois disso ele diz que o trabalho está incompleto e o que falta. Merge, force-push e apagar dados ficam com você. As lições vão para `docs/learnings/` na forma durável mais barata, e uma lição pendente nunca atrasa uma entrega.
+"Faz tudo até o PR" ou "continua até funcionar". Planejar, fazer, revisar e tirar a lição, ciclo após ciclo (ou uma passada só, no modo `pr`). O gancho de parada segura o "pronto" até uma revisão e a checagem do próprio projeto passarem na mesma revisão do código, no máximo 3 vezes; depois disso ele diz que o trabalho está incompleto e o que falta. Com um plano, um verificador que não escreveu o código também confere cada critério de aceite antes do pull request, e os critérios que só uma pessoa pode conferir ficam listados para você. Merge, force-push e apagar dados ficam com você. Uma lição vai para a forma durável mais barata: um teste ou regra de lint, um padrão de código, ou uma memória no Engram para este repositório ou para todos. Uma lição pendente nunca atrasa uma entrega.
+
+### init (preparar o repositório)
+
+"Deixa este repositório pronto para IA", ou `/state-of-the-art:init`. Ele mede checagens de passa ou não passa (um `AGENTS.md` com os comandos reais de build e de teste, o `CLAUDE.md` apontando para ele, um roadmap em `backlog/`, arquivos de instruções com até 200 linhas, 300 para referências, sem caminhos ou comandos quebrados), corrige o que falhou num commit só numa branch nova e não muda nenhum arquivo quando tudo passa. No T3 Code ele também cria um botão Roadmap que abre o quadro e registra o repositório no workflow de depois do merge, que passa a história para Entregue e abre um PR pequeno quando um doc ficou errado. Daí em diante, o gancho de parada roda o lint nos arquivos de instruções que um agente mudou e o segura, no máximo 3 vezes, enquanto eles falharem.
 
 ### learn (aprender)
 

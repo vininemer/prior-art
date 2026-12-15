@@ -10,17 +10,26 @@ agent remembering them:
 - "Technical details" (in the user's language) is the last section;
 - every acceptance criterion (AC-n) names its check;
 - IDs are unique, no placeholders are left, and `status: approved` is not set while a
-  blocking question is open.
+  blocking question is open;
+- the contract (the Story section plus the acceptance criteria, each without its check)
+  fits on one screen, and `status: approved` needs the contract the user confirmed, unchanged.
+
+The user confirms the contract; a reviewer from another model family approves the plan.
+`confirm` records the user's yes with a fingerprint of the contract, so a later change to the
+story or a criterion shows up as `changed`. `verdict` records the reviewer's verdict: an
+approval sets `status: approved`, and the third rejection in a row asks for the user.
 
 Plans are kept outside the project by default, like research runs: in
-$STATE_OF_THE_ART_HOME (default ~/.state-of-the-art) under plans/<project-key>/, with the
-same project key as the research skill. `--root <project dir>` puts them in
+$STATE_OF_THE_ART_HOME (default ~/.state-of-the-art) under plans/<project-key>/, keyed by the
+repository's main folder, so a worktree finds the same plans. `--root <project dir>` puts them in
 <project dir>/docs/plans/ instead, for when the user wants the plan in the project.
 
 Stdlib only. Run with any Python 3.9+.
 
     plan.py path "<topic>" [--root DIR] [--date YYYY-MM-DD]
     plan.py check <plan file>
+    plan.py confirm <plan file> [--task <roadmap item id>]
+    plan.py verdict <plan file> --approved|--rejected --reviewer <agent/model> --author <agent/model>
 """
 from __future__ import annotations
 
@@ -30,6 +39,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import unicodedata
 from pathlib import Path
@@ -44,6 +54,14 @@ TECH_HEADINGS = (
     "details techniques",
 )
 TECH_MARKER = "<!-- technical-details -->"
+
+# The Story heading the checker recognizes; other languages use STORY_MARKER.
+STORY_HEADINGS = ("story", "user story", "historia", "historia do usuario", "histoire")
+STORY_MARKER = "<!-- story -->"
+# One screen: the story's lines plus one line per criterion.
+CONTRACT_MAX_LINES = 30
+# Rejections in a row after which the reviewer and the author are stuck and the user decides.
+MAX_REJECTIONS = 3
 
 CHECK_LABEL = re.compile(
     r"\b(check|verifica[cç][aã]o|verificaci[oó]n|comprobaci[oó]n|v[eé]rification|pr[uü]fung)"
@@ -103,9 +121,25 @@ def _topic_slug(text: str, limit: int = TOPIC_SLUG_MAX) -> str:
     return slug or "plan"
 
 
+def _main_checkout(project: Path) -> Path:
+    """The repository's main folder, also from inside one of its worktrees, so a plan written
+    in one is found from the other. Without git, the folder itself."""
+    try:
+        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                             cwd=str(project), capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return Path(project)
+    common = out.stdout.strip()
+    if out.returncode != 0 or not common:
+        return Path(project)
+    common_dir = Path(common)
+    return common_dir.parent if common_dir.name == ".git" else Path(project)
+
+
 def project_key(project: Path) -> str:
-    """Same key as the research skill's run folders: folder name plus a hash of the path."""
-    resolved = os.path.normcase(str(Path(project).resolve()))
+    """Folder name plus a hash of the path, for the repository's main folder (see _main_checkout)."""
+    resolved = os.path.normcase(str(_main_checkout(Path(project)).resolve()))
     return f"{_slugify(Path(resolved).name)[:40]}-{hashlib.sha1(resolved.encode('utf-8')).hexdigest()[:8]}"
 
 
@@ -163,6 +197,58 @@ def _strip_inline_code(line: str) -> str:
     return re.sub(r"`[^`]*`", "", line)
 
 
+def _criterion_text(text: str) -> str:
+    """What a criterion asks, without its check: the check is how it is proved, the author's call."""
+    m = CHECK_LABEL.search(text)
+    what = text[:m.start()] if m else text
+    what = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", what.strip())
+    return re.sub(r"\s+", " ", what).strip()
+
+
+def _contract_hash(story_lines: list[str], criteria: dict) -> str:
+    def num(k: str) -> int:
+        return int(k.split("-")[1])
+    parts = [re.sub(r"\s+", " ", ln) for ln in story_lines]
+    parts += [f"{k}: {criteria[k]}" for k in sorted(criteria, key=num)]
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def _body_hash(lines: list[str]) -> str:
+    """Fingerprint of the plan below its frontmatter: what the reviewer approved."""
+    _, start = _frontmatter(lines)
+    body = "\n".join(ln.rstrip() for ln in lines[start:]).strip()
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+
+
+def set_fields(text: str, updates: dict) -> str:
+    """Set frontmatter keys, keeping every other line as it is. Adds a frontmatter if there is none."""
+    lines = text.split("\n")
+    fields, start = _frontmatter(lines)
+    if not start:
+        head = ["---", *[f"{k}: {v}" for k, v in updates.items()], "---"]
+        return "\n".join(head + lines)
+    end = start - 1  # the closing ---
+    done = set()
+    for i in range(1, end):
+        m = re.match(r"^([A-Za-z_][\w-]*)\s*:", lines[i])
+        if m and m.group(1).lower() in updates:
+            key = m.group(1).lower()
+            lines[i] = f"{key}: {updates[key]}"
+            done.add(key)
+    extra = [f"{k}: {v}" for k, v in updates.items() if k not in done]
+    return "\n".join(lines[:end] + extra + lines[end:])
+
+
+def _family(target: str) -> str:
+    """Model vendor of an `agent/model` target, with the table `orchestrate` keeps."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "orchestrate" / "scripts"))
+    try:
+        import roles  # noqa: E402
+    finally:
+        sys.path.pop(0)
+    return roles.family(target.strip().split("/")[-1].split()[0] if target.strip() else "")
+
+
 def check_text(text: str) -> dict:
     problems: list[str] = []
     warnings: list[str] = []
@@ -181,6 +267,7 @@ def check_text(text: str) -> dict:
     h2: list[tuple[int, str, bool]] = []  # (line index, heading text, marked as technical details)
     mermaid_at: list[int] = []
     prose_lines: list[tuple[int, str]] = []  # lines outside code fences
+    story_marked: list[bool] = []  # per h2: marked as the Story section
     for i, line in enumerate(body):
         stripped = line.strip()
         if stripped.startswith("```") or stripped.startswith("~~~"):
@@ -201,6 +288,7 @@ def check_text(text: str) -> dict:
         elif re.match(r"^##\s+\S", line):
             prev = next((body[j].strip() for j in range(i - 1, -1, -1) if body[j].strip()), "")
             h2.append((i, line[2:].strip().strip("#").strip(), prev == TECH_MARKER))
+            story_marked.append(prev == STORY_MARKER)
     if in_fence:
         problems.append("a code fence is opened and never closed")
 
@@ -310,6 +398,41 @@ def check_text(text: str) -> dict:
     if leftovers:
         problems.append("placeholders left: " + " | ".join(leftovers[:5]))
 
+    # The contract: the story and what each criterion asks, without its check (the how).
+    story_idx = [k for k, (_, title, _) in enumerate(h2) if story_marked[k] or _fold(title) in STORY_HEADINGS]
+    story_lines: list[str] = []
+    if story_idx:
+        k = story_idx[0]
+        end = h2[k + 1][0] if k + 1 < len(h2) else len(body)
+        story_lines = [ln.strip() for i, ln in prose_lines if h2[k][0] < i < end and ln.strip()]
+    wanted = {k: _criterion_text(v) for k, v in criteria.items()}
+    contract_lines = len(story_lines) + len(wanted)
+    if contract_lines > CONTRACT_MAX_LINES:
+        problems.append(
+            f"the contract does not fit on one screen: {contract_lines} lines (the story's lines plus one per "
+            f"criterion), at most {CONTRACT_MAX_LINES}; cut it or split the work into more than one story"
+        )
+    fingerprint = _contract_hash(story_lines, wanted)
+    if fields.get("contract") == "confirmed":
+        contract_status = "confirmed" if fields.get("contract_hash") == fingerprint else "changed"
+    else:
+        contract_status = "draft"
+    if contract_status == "changed":
+        problems.append(
+            "the story or a criterion changed after the user confirmed them: show the user the change, "
+            "ask again, then run `plan.py confirm`"
+        )
+    elif status == "approved" and contract_status != "confirmed":
+        problems.append("status is approved but the user has not confirmed the story and the criteria "
+                        "(run `plan.py confirm` after their yes)")
+    if status == "approved":
+        if not fields.get("approved_by"):
+            problems.append("status is approved but no reviewer is recorded: only `plan.py verdict --approved` "
+                            "from a reviewer of another family approves a plan")
+        elif fields.get("approved_hash") and fields["approved_hash"] != _body_hash(lines):
+            problems.append("the plan changed after the reviewer approved it: send it to the reviewer again "
+                            "and record the new verdict with `plan.py verdict`")
+
     decisions = {k: " ".join(v) for k, v in defs.items() if k.startswith("D-")}
     counts = {
         "criteria": len(criteria),
@@ -319,10 +442,16 @@ def check_text(text: str) -> dict:
         "open_questions": len(questions),
         "blocking_questions": len(blocking),
         "steps": sum(1 for k in defs if re.fullmatch(r"U\d+", k)),
+        "contract_lines": contract_lines,
+        "rejections": int(fields.get("rejections") or 0),
     }
     return {
         "status": "ok" if not problems else "problems",
         "plan_status": status,
+        "contract_status": contract_status,
+        "contract_hash": fingerprint,
+        "criteria": {k: ("manual" if MANUAL_LABEL.search(v) else "auto")
+                     for k, v in sorted(criteria.items(), key=lambda kv: int(kv[0].split("-")[1]))},
         "problems": problems,
         "warnings": warnings,
         "counts": counts,
@@ -354,6 +483,83 @@ def cmd_check(args) -> int:
     return 0 if res["status"] == "ok" else 1
 
 
+def _read_plan(path: str):
+    p = Path(path)
+    if not p.is_file():
+        print(json.dumps({"status": "problems", "problems": [f"no such file: {p}"]}, ensure_ascii=False))
+        return None, None
+    return p, p.read_text(encoding="utf-8")
+
+
+def cmd_confirm(args) -> int:
+    """Record the user's yes to the story and criteria as they are now."""
+    p, text = _read_plan(args.file)
+    if p is None:
+        return 1
+    res = check_text(text)
+    fields, _ = _frontmatter(text.split("\n"))
+    updates = {"contract": "confirmed", "contract_hash": res["contract_hash"]}
+    if not fields.get("status"):
+        updates["status"] = "draft"
+    if args.task:
+        updates["task"] = args.task
+    if fields.get("contract_hash") and fields.get("contract_hash") != res["contract_hash"]:
+        updates["rejections"] = 0  # a new contract starts a new count of rejections
+        if fields.get("status") == "approved":
+            updates["status"] = "draft"  # the contract changed, so the plan built on it is reviewed again
+        if fields.get("approved_by") or fields.get("approved_hash"):
+            updates.update(approved_by="", approved_hash="")
+    p.write_text(set_fields(text, updates), encoding="utf-8")
+    print(json.dumps({"status": "ok", "contract_status": "confirmed", "contract_hash": res["contract_hash"],
+                      "plan_status": updates.get("status", fields.get("status")), "file": str(p)},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_verdict(args) -> int:
+    """Record the verdict of a reviewer from another model family on this version of the plan."""
+    p, text = _read_plan(args.file)
+    if p is None:
+        return 1
+
+    def refuse(msg: str) -> int:
+        print(json.dumps({"status": "refused", "problems": [msg], "file": str(p)}, ensure_ascii=False, indent=2))
+        return 1
+
+    reviewer, author = _family(args.reviewer), _family(args.author)
+    if "unknown" in (reviewer, author):
+        return refuse(f"cannot tell the model family of {args.reviewer!r} or {args.author!r}; name them as <agent>/<model>")
+    if reviewer == author:
+        return refuse(f"the reviewer ({args.reviewer}) is from the author's family ({author}); "
+                      "the plan needs a reviewer from another family")
+    res = check_text(text)
+    if res["contract_status"] != "confirmed":
+        return refuse(f"the user has not confirmed this story and these criteria (contract: {res['contract_status']}); "
+                      "confirm them with the user first")
+    fields, _ = _frontmatter(text.split("\n"))
+    if args.approved:
+        # Judge it as the approved plan it would become: open blocking questions count then.
+        updates = {"status": "approved", "approved_by": args.reviewer, "rejections": 0,
+                   "approved_hash": _body_hash(text.splitlines())}
+        shape = check_text(set_fields(text, updates))["problems"]
+        if shape:
+            return refuse("fix the plan before approving it: " + "; ".join(shape))
+        out = {"status": "ok", "plan_status": "approved", "rejections": 0}
+    else:
+        n = int(fields.get("rejections") or 0) + 1
+        updates = {"status": "draft", "rejections": n, "approved_by": "", "approved_hash": ""}
+        out = {"status": "ok", "plan_status": "draft", "rejections": n, "ask_user": n >= MAX_REJECTIONS}
+        if n >= MAX_REJECTIONS:
+            out["next"] = (f"{n} rejections in a row: stop, show the user what the reviewer and the author "
+                           "disagree on, and let them decide")
+        else:
+            out["next"] = "fix what the reviewer found and send the plan again; do not call the user"
+    p.write_text(set_fields(text, updates), encoding="utf-8")
+    out["file"] = str(p)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -369,6 +575,20 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("check", help="check a written plan's shape")
     s.add_argument("file")
     s.set_defaults(fn=cmd_check)
+
+    s = sub.add_parser("confirm", help="record that the user confirmed the story and the criteria as they are now")
+    s.add_argument("file")
+    s.add_argument("--task", help="the roadmap item that holds this story (for example task-12)")
+    s.set_defaults(fn=cmd_confirm)
+
+    s = sub.add_parser("verdict", help="record a reviewer's verdict on the plan (another model family)")
+    s.add_argument("file")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--approved", action="store_true")
+    g.add_argument("--rejected", action="store_true")
+    s.add_argument("--reviewer", required=True, help="<agent>/<model> of the reviewer")
+    s.add_argument("--author", required=True, help="<agent>/<model> that wrote the plan")
+    s.set_defaults(fn=cmd_verdict)
 
     args = ap.parse_args(argv)
     return args.fn(args)

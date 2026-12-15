@@ -23,7 +23,9 @@ Skip one-off stories and failures caused only by this machine on this day.
 
 ## Which form
 
-Prefer, in this order:
+A lesson that is a fact or a rule with no procedure behind it ("this project runs its tests with `make check`", "the user wants answers in Portuguese") is not a skill: save it in Engram with `mem_save`, `scope: project` when it holds only in this repository and `scope: personal` when it holds in every one. First look for one on the same subject with two searches, `mem_search` as usual and `mem_search` with `scope: personal` and `all_projects: true`; correct a match with `mem_update`, passing as `expected_project` the project the search shows on it, and delete a wrong one with `engram delete <id> --hard` from the command line. Then `learn.py close <episode> --reason "saved in Engram as <id>"`.
+
+For everything else, prefer, in this order:
 
 1. **A learned skill** for anything with a recognizable trigger: a procedure for a tool, a file type, a recurring situation. This is the default. Its `description` is the trigger: one sentence, trigger first ("Use when ..."), naming the words a user would type. The body opens with the rule in a line or two; detail goes to `references/` inside the skill. At most 40 non-blank lines.
 2. **A script** (in the learned skill's `scripts/`) for a deterministic step the session did by hand and got wrong, or did slowly. Required when the same mistake repeats the same way: text can be skipped, a script cannot.

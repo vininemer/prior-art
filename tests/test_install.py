@@ -234,5 +234,112 @@ class AntigravityInsideT3(unittest.TestCase):
         self.assertEqual(install.apply_t3_antigravity(Path(self.tmp.name) / "nobody"), [])
 
 
+class Tools(unittest.TestCase):
+    """Backlog.md and Engram are installed when missing; Engram is set up only for agents that exist."""
+
+    def commands(self, on_path, engram_file=False):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(install.shutil, "which", lambda name: f"/bin/{name}" if name in on_path else None), \
+                mock.patch.dict(os.environ, {"GOBIN": tmp}):
+            if engram_file:
+                install.engram_bin().write_text("", encoding="utf-8")
+            return install.tool_commands()
+
+    def test_installs_both_then_sets_engram_up_for_each_agent(self):
+        cmds, notes = self.commands({"npm", "go", "claude", "codex", "agy"})
+        self.assertEqual(cmds[0], ["npm", "i", "-g", "backlog.md"])
+        self.assertEqual(cmds[1], ["go", "install", install.ENGRAM])
+        self.assertEqual([c[1:] for c in cmds[2:]], [["setup", "claude-code"], ["setup", "codex"],
+                                                     ["setup", "antigravity-cli"]])
+        self.assertEqual(notes, [])
+
+    def test_agents_that_are_missing_get_no_setup(self):
+        cmds, _ = self.commands({"npm", "go", "codex"})
+        self.assertEqual([c[1:] for c in cmds if "setup" in c], [["setup", "codex"]])
+
+    def test_without_node_or_go_it_says_what_is_missing(self):
+        cmds, notes = self.commands({"claude"})
+        self.assertEqual(cmds, [])
+        self.assertEqual(len(notes), 2)
+
+    def test_engram_off_the_path_is_found_in_gos_bin_folder(self):
+        cmds, _ = self.commands({"backlog", "claude"}, engram_file=True)
+        self.assertEqual(len(cmds), 1)
+        self.assertEqual(cmds[0][1:], ["setup", "claude-code"])
+
+    def test_a_missing_program_is_an_error_not_a_crash(self):
+        self.assertFalse(install.run(["no-such-program-for-state-of-the-art", "setup"]))
+
+    def test_dry_run_runs_no_tool(self):
+        import contextlib
+        import io
+        from unittest import mock
+
+        def refuse(cmd):
+            raise AssertionError(f"--dry-run ran {cmd}")
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(install, "run", refuse), \
+                mock.patch.object(install.Path, "home", lambda: Path(tmp)), \
+                mock.patch.object(install.shutil, "which", lambda name: f"/bin/{name}" if name in {"npm", "go", "claude"} else None), \
+                mock.patch.dict(os.environ, {"GOBIN": tmp, "STATE_OF_THE_ART_HOME": tmp}), \
+                contextlib.redirect_stdout(out):
+            install.main(["--dry-run"])
+        self.assertIn("would run: npm i -g backlog.md", out.getvalue())
+
+    def test_a_setup_that_hangs_is_an_error_not_a_crash(self):
+        import subprocess
+        from unittest import mock
+
+        def hang(*a, **kw):
+            assert kw.get("stdin") is subprocess.DEVNULL  # a question gets "no", never a hidden wait
+            raise subprocess.TimeoutExpired(a[0], kw.get("timeout"))
+        with mock.patch.object(install.subprocess, "run", hang):
+            self.assertFalse(install.run(["engram", "setup", "claude-code"]))
+
+    def test_no_cloud_command(self):
+        cmds, _ = self.commands({"npm", "go", "claude", "codex", "agy"})
+        self.assertFalse(any("cloud" in part for c in cmds for part in c))
+
+
+class Workflows(unittest.TestCase):
+    def setUp(self):
+        from unittest import mock
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("T3CODE_WORKFLOWS", None)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_copies_into_t3_then_stays_quiet_then_undo_removes(self):
+        (self.home / ".t3").mkdir()
+        dest = self.home / ".t3" / "workflows" / "sota-after-merge.ts"
+        self.assertEqual(install.apply_workflows(self.home, dry=True), [f"create {dest}"])
+        self.assertFalse(dest.exists())
+        install.apply_workflows(self.home)
+        self.assertEqual(dest.read_text(encoding="utf-8"),
+                         (ROOT / "workflows" / "sota-after-merge.ts").read_text(encoding="utf-8"))
+        self.assertEqual(install.apply_workflows(self.home), [])
+        install.apply_workflows(self.home, undo=True)
+        self.assertFalse(dest.exists())
+
+    def test_without_t3_nothing_happens(self):
+        self.assertEqual(install.apply_workflows(self.home), [])
+
+    def test_the_workflow_parses(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        p = subprocess.run([node, "--check", str(ROOT / "workflows" / "sota-after-merge.ts")], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
