@@ -95,7 +95,7 @@ For every piece:
 - [x] It is a skill in `skills/<name>/`, started from its base's files with their license kept. `skills/<name>/UPSTREAM.md` names each source repository, commit and path, and lists our changes, so upstream fixes can be pulled later.
 - [x] **Tests:** it has test cases in `skills/<name>/evals/` in the skill-creator format, run with and without the skill (or the base as it was, for a change to it), and the results are shown to the author in the skill-creator viewer.
 - [x] **Opinions:** a model other than the one that wrote the change (Astra, `codex/gpt-6.3-astra`; the pieces were written by Opus) reviews the draft, and its findings and the test results are recorded in `docs/reviews/<name>.md` with what was fixed.
-- [ ] **Author approval:** the author looks at each piece's viewer (`~/.state-of-the-art/evals/<name>/review.html`) and its review record, and approves it. The piece is accepted then.
+- [x] **Author approval:** the author looks at each piece's viewer (`~/.state-of-the-art/evals/<name>/review.html`) and its review record, and approves it. The piece is accepted then. The author approved all seven pieces on 2026-12-14.
 - [x] Its sources are listed in `CREDITS.md`.
 
 Per piece:
