@@ -1,9 +1,10 @@
 ---
 id: TASK-5
 title: H5. Regras e docs não incham
-status: Em obra
+status: Entregue
 assignee: []
 created_date: '2026-12-15T17:19:57Z'
+updated_date: '2026-12-15T19:34:26Z'
 labels: []
 dependencies: []
 ordinal: 5000
