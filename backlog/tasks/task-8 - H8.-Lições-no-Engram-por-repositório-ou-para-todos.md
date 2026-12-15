@@ -1,9 +1,10 @@
 ---
 id: TASK-8
 title: H8. Lições no Engram, por repositório ou para todos
-status: Em obra
+status: Entregue
 assignee: []
 created_date: '2026-12-15T17:20:01Z'
+updated_date: '2026-12-15T19:34:30Z'
 labels: []
 dependencies: []
 ordinal: 8000
