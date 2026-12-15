@@ -55,7 +55,7 @@ So the rigor lives in `scripts/pa.py`, not in the prompt.
 | `check` | Checks that each *Findings* item has `[S<n>]` or `[inference]`, that every citation exists and was read in full, that each quoted passage is on the cited page and that "consensus" has at least 2 independent sources. Numbers that don't appear in the source become a warning |
 | `gate` / `finish` | Checks deliverables, minimum reads and independent sources, the 5 search lanes, that every solution found appears in `candidates.md` (even if discarded) and the counter-evidence and decision sections |
 | `stats` | Run metrics, used in the evals |
-| `hook` | Stop hook. Silent when no run is active. When one is, it blocks "done" until the gate passes, at most 3 times, then tells the agent to declare the research **incomplete** |
+| `hook` | Stop hook. Silent when no run is active, or when the active run belongs to another session. Otherwise it blocks "done" until the gate passes, at most 3 times, then tells the agent to declare the research **incomplete** |
 
 It uses only the Python 3.9+ standard library. Only `search`, `similar`, `variants` and `read` touch the network: Exa, the GitHub API (through `gh` when installed) and the public Hacker News API. The Exa key comes from the `EXA_API_KEY` variable and the script never writes it down.
 

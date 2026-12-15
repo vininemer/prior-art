@@ -86,7 +86,7 @@ O `delegate_task` com `isolation: "worktree"` dá a um agente filho uma cópia p
 | Funciona igual | Funciona com menos alcance |
 |---|---|
 | Todas as skills, regras e hooks, em cada programa de agente | O `orchestrate` usa a ferramenta de subagente do próprio agente, que roda o mesmo modelo, e avisa |
-| `research`, `plan`, `style` | O `review` diz BLOCKED quando não alcança outra família de modelos |
+| `research`, `style` | O `review` diz BLOCKED, e o `plan` não aprova um plano completo, quando não alcançam outra família de modelos |
 | `install.py` | Os servidores MCP precisam ser configurados em cada agente |
 
 ## Como configurar

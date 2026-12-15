@@ -86,7 +86,7 @@ The roadmap itself is [Backlog.md](https://github.com/MrLesk/Backlog.md) in each
 | Works the same | Works with less reach |
 |---|---|
 | Every skill, rule and hook, in each agent program | `orchestrate` falls back to the agent's own subagent tool, which runs the same model, and says so |
-| `research`, `plan`, `style` | `review` reports BLOCKED when it cannot reach another model family |
+| `research`, `style` | `review` reports BLOCKED, and `plan` cannot approve a full plan, when they cannot reach another model family |
 | `install.py` | MCP servers must be configured in each agent |
 
 ## Setting it up
