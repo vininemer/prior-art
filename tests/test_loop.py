@@ -636,6 +636,7 @@ class StatePaths(Base):
 
 APPROVED_PLAN = """---
 status: approved
+approved_by: codex/gpt-6.3-astra
 contract: confirmed
 contract_hash: {hash}
 ---
@@ -738,6 +739,20 @@ class Verify(Base):
         self.assertEqual(code, 1)
         self.assertTrue(any("AC-1" in m for m in out["missing"]))
 
+    def test_failed_manual_criterion_holds_finish(self):
+        code, _, err = self.verify("AC-1=pass:test ran", "AC-2=fail:the help text is garbled")
+        self.assertEqual(code, 0, err)
+        code, out, _ = self.run_loop("finish")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("AC-2" in m for m in out["missing"]))
+
+    def test_author_recorded_on_the_review_cannot_verify(self):
+        args = ["verify", "--verifier", AUTHOR, "--author", "antigravity/gemini-4-neon", "--revision", self.rev(),
+                "--result", "AC-1=pass:test ran", "--result", "AC-2=manual"]
+        code, _, err = self.run_loop(*args)
+        self.assertNotEqual(code, 0)
+        self.assertIn("must not be an author", err)
+
     def test_all_passed_finishes_and_lists_manual(self):
         code, out, err = self.verify("AC-1=pass:test ran green", "AC-2=manual")
         self.assertEqual(code, 0, err)
@@ -761,6 +776,18 @@ class Verify(Base):
         tasks.mkdir(parents=True)
         (tasks / "task-1 - Flag.md").write_text("- [x] #1 prints the version\n", encoding="utf-8")
         self.assertEqual(self.rev(), before)
+
+    def test_committed_roadmap_tick_with_accents_keeps_the_revision(self):
+        tasks = self.project / "backlog" / "tasks"
+        tasks.mkdir(parents=True)
+        task = tasks / "task-1 - Versão do relatório.md"
+        task.write_text("- [ ] #1 imprime a versão\n", encoding="utf-8")
+        git(self.project, "add", "-A")
+        git(self.project, "commit", "-q", "-m", "roadmap")
+        before = loop.revision(self.project)["id"]
+        task.write_text("- [x] #1 imprime a versão\n", encoding="utf-8")
+        git(self.project, "commit", "-q", "-am", "tick")
+        self.assertEqual(loop.revision(self.project)["id"], before)
 
 
 

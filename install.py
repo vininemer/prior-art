@@ -27,8 +27,10 @@ What it does in each agent that is installed on this computer:
 It changes nothing outside its own folder and its own marked block, so it keeps no backup:
 --undo removes exactly those, uninstalls the plugin, removes roles.md only if you never
 edited it, removes the learned-skill copies (what learn keeps stays) and the workflow copy.
-It leaves Backlog.md and Engram installed: remove them with `npm rm -g backlog.md` and by
-deleting the engram binary from Go's bin folder.
+It leaves Backlog.md and Engram installed: remove them with `npm rm -g backlog.md`, then Engram's
+entries in each agent (Claude: `claude mcp remove engram --scope user`; Codex: the
+[mcp_servers.engram] block in config.toml; Antigravity: `engram` in ~/.gemini/config/mcp_config.json
+and Engram's block in ~/.gemini/GEMINI.md), and last the engram binary in Go's bin folder.
 
 Stdlib only. Run with any Python 3.9+.
 """
@@ -327,8 +329,10 @@ def apply_workflows(home: Path, undo: bool = False, dry: bool = False) -> list[s
 def run(cmd: list[str]) -> bool:
     exe = shutil.which(cmd[0]) or cmd[0]
     try:
-        p = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    except OSError as e:  # e.g. engram missing after a failed `go install`
+        # No input: a setup that asks a question (Engram's allowlist) gets "no" instead of hanging unseen.
+        p = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           stdin=subprocess.DEVNULL, timeout=900)
+    except (OSError, subprocess.TimeoutExpired) as e:  # e.g. engram missing after a failed `go install`
         print(f"  ERR {' '.join(cmd)}  {e}")
         return False
     last = (p.stdout.strip() or p.stderr.strip()).splitlines()[-1:] or [""]

@@ -61,15 +61,23 @@ class Readiness(Base):
 
     def test_ready_repo_runs_its_commands(self):
         self.ready_repo()
-        self.write("AGENTS.md", "- Build: none (nothing to build)\n- Test: `python -c \"print(1)\"`\n")
+        self.write("AGENTS.md", f"- Build: none (nothing to build)\n- Test: `\"{sys.executable}\" -c \"print(1)\"`\n")
         res = init.readiness(self.root, run=True)
         self.assertEqual(res["status"], "ready", res["checks"])
         self.assertIn("tests-run", [c["id"] for c in res["checks"]])
 
     def test_failing_tests_fail_the_run(self):
         self.ready_repo()
-        self.write("AGENTS.md", "- Build: none (nothing)\n- Test: `python -c \"raise SystemExit(3)\"`\n")
-        self.assertIn("tests-run", init.readiness(self.root, run=True)["failing"])
+        self.write("AGENTS.md", f"- Build: none (nothing)\n- Test: `\"{sys.executable}\" -c \"raise SystemExit(3)\"`\n")
+        res = init.readiness(self.root, run=True)
+        self.assertIn("tests-run", res["failing"])
+        self.assertIn("exited 3", [c for c in res["checks"] if c["id"] == "tests-run"][0]["detail"])
+
+    def test_build_none_with_a_quoted_reason_runs_nothing(self):
+        self.ready_repo()
+        self.write("AGENTS.md", f"- Build: none (pure Python, see `pyproject.toml`)\n- Test: `\"{sys.executable}\" -c \"print(1)\"`\n")
+        res = init.readiness(self.root, run=True)
+        self.assertNotIn("build-runs", [c["id"] for c in res["checks"]])
 
     def test_repo_without_instructions(self):
         self.assertEqual(self.failing(), ["agent-file", "build-command", "test-command",
@@ -148,6 +156,40 @@ class Lint(Base):
         self.assertEqual(len(found), 1)
         self.assertIn("make lint", found[0])
 
+    def test_pnpm_and_yarn_scripts_without_run(self):
+        self.write("package.json", json.dumps({"scripts": {"test": "x"}}))
+        self.write("AGENTS.md", "- Test: `pnpm test`\n- Lint: `yarn lint`\n- Setup: `pnpm install`\n")
+        found = self.problems()
+        self.assertEqual(len(found), 1)
+        self.assertIn("yarn lint", found[0])
+
+    def test_command_with_no_manifest(self):
+        self.write("AGENTS.md", "- Build: `npm run build`\n- Test: `make test`\n")
+        found = self.problems()
+        self.assertEqual(len(found), 2)
+        self.assertTrue(any("package.json" in p for p in found) and any("Makefile" in p for p in found))
+
+    def test_a_skills_example_commands_are_not_this_repos(self):
+        self.write("Makefile", "test:\n\techo ok\n")
+        self.write("skills/a/SKILL.md", "This project runs its tests with `make check`.\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_nested_fences_stay_one_example(self):
+        self.write("Makefile", "test:\n\techo ok\n")
+        self.write("AGENTS.md", "````markdown\n```bash\nmake lint\n```\nDo not make changes. [x](nope.md)\n````\n"
+                                "- Test: `make test`\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_link_syntax_inside_code_is_not_a_link(self):
+        self.write("AGENTS.md", "Write links as `[label](path/to/file.md)`.\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_ignored_folders_are_not_linted(self):
+        git(self.root, "init", "-q")
+        self.write(".gitignore", "scratch/\n")
+        self.write("scratch/SKILL.md", "x\n" * 250)
+        self.assertEqual(self.problems(), [])
+
     def test_broken_path(self):
         self.write("src/app.py", "")
         self.write("AGENTS.md", "Entry point: `src/app.py`. Config: `src/config.py`. See [docs](docs/guide.md).\n")
@@ -177,15 +219,21 @@ class Register(Base):
     def test_records_the_main_folder_under_the_plans_key(self):
         from unittest import mock
         git(self.root, "init", "-q")
-        calls = []
+        self.write("a.txt", "a\n")
+        git(self.root, "add", "-A")
+        git(self.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "a")
+        tree = Path(self.tmp.name) / "tree"
+        git(self.root, "worktree", "add", "-q", str(tree))
+        calls, real_run = [], subprocess.run
 
         def fake_run(cmd, **kw):
+            if cmd[0] != "t3":
+                return real_run(cmd, **kw)  # git runs for real, so the main folder is really looked up
             calls.append(cmd)
             return subprocess.CompletedProcess(cmd, 0, "", "")
         with mock.patch.object(init, "t3_cli", return_value="t3"), mock.patch.object(init.subprocess, "run", fake_run):
-            res = init.register(self.root)
+            res = init.register(tree)
         self.assertEqual(res["status"], "registered")
-        calls = [c for c in calls if c[0] == "t3"]  # plan's own git calls go through the same mock
         self.assertEqual(calls[0][:4], ["t3", "workflow", "store", "set"])
         self.assertTrue(calls[0][4].startswith(init.STORE_PREFIX + "repo-"))
         self.assertEqual(json.loads(calls[0][5]), {"path": self.root.resolve().as_posix()})
@@ -235,6 +283,15 @@ class Hook(Base):
     def test_file_name_with_accents(self):
         self.write("rules/revisão.md", "x\n" * 210)
         self.assertIn("revisão.md", self.hook()["reason"])
+
+    def test_reverting_the_file_resets_the_count(self):
+        self.write("rules/new.md", "x\n" * 210)
+        for _ in range(init.MAX_HOOK_BLOCKS):
+            self.hook()
+        (self.root / "rules" / "new.md").unlink()
+        self.assertIsNone(self.hook())
+        self.write("rules/other.md", "x\n" * 210)
+        self.assertEqual(self.hook()["decision"], "block")
 
     def test_antigravity_warns_on_the_last_hold_then_lets_go(self):
         self.write("rules/new.md", "x\n" * 210)

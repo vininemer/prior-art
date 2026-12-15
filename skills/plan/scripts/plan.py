@@ -213,6 +213,13 @@ def _contract_hash(story_lines: list[str], criteria: dict) -> str:
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
+def _body_hash(lines: list[str]) -> str:
+    """Fingerprint of the plan below its frontmatter: what the reviewer approved."""
+    _, start = _frontmatter(lines)
+    body = "\n".join(ln.rstrip() for ln in lines[start:]).strip()
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+
+
 def set_fields(text: str, updates: dict) -> str:
     """Set frontmatter keys, keeping every other line as it is. Adds a frontmatter if there is none."""
     lines = text.split("\n")
@@ -418,6 +425,13 @@ def check_text(text: str) -> dict:
     elif status == "approved" and contract_status != "confirmed":
         problems.append("status is approved but the user has not confirmed the story and the criteria "
                         "(run `plan.py confirm` after their yes)")
+    if status == "approved":
+        if not fields.get("approved_by"):
+            problems.append("status is approved but no reviewer is recorded: only `plan.py verdict --approved` "
+                            "from a reviewer of another family approves a plan")
+        elif fields.get("approved_hash") and fields["approved_hash"] != _body_hash(lines):
+            problems.append("the plan changed after the reviewer approved it: send it to the reviewer again "
+                            "and record the new verdict with `plan.py verdict`")
 
     decisions = {k: " ".join(v) for k, v in defs.items() if k.startswith("D-")}
     counts = {
@@ -485,10 +499,14 @@ def cmd_confirm(args) -> int:
     res = check_text(text)
     fields, _ = _frontmatter(text.split("\n"))
     updates = {"contract": "confirmed", "contract_hash": res["contract_hash"]}
+    if not fields.get("status"):
+        updates["status"] = "draft"
     if args.task:
         updates["task"] = args.task
-    if fields.get("contract_hash") and fields.get("contract_hash") != res["contract_hash"] and fields.get("status") == "approved":
-        updates["status"] = "draft"  # the contract changed, so the plan built on it is reviewed again
+    if fields.get("contract_hash") and fields.get("contract_hash") != res["contract_hash"]:
+        updates["rejections"] = 0  # a new contract starts a new count of rejections
+        if fields.get("status") == "approved":
+            updates["status"] = "draft"  # the contract changed, so the plan built on it is reviewed again
     p.write_text(set_fields(text, updates), encoding="utf-8")
     print(json.dumps({"status": "ok", "contract_status": "confirmed", "contract_hash": res["contract_hash"],
                       "plan_status": updates.get("status", fields.get("status")), "file": str(p)},
@@ -519,10 +537,11 @@ def cmd_verdict(args) -> int:
     fields, _ = _frontmatter(text.split("\n"))
     if args.approved:
         # Judge it as the approved plan it would become: open blocking questions count then.
-        shape = check_text(set_fields(text, {"status": "approved"}))["problems"]
+        shape = check_text(set_fields(text, {"status": "approved", "approved_by": args.reviewer}))["problems"]
         if shape:
             return refuse("fix the plan before approving it: " + "; ".join(shape))
-        updates = {"status": "approved", "approved_by": args.reviewer, "rejections": 0}
+        updates = {"status": "approved", "approved_by": args.reviewer, "rejections": 0,
+                   "approved_hash": _body_hash(text.splitlines())}
         out = {"status": "ok", "plan_status": "approved", "rejections": 0}
     else:
         n = int(fields.get("rejections") or 0) + 1

@@ -438,6 +438,37 @@ class Contract(unittest.TestCase):
         code, out = self.cli("confirm", str(self.file))
         self.assertEqual(out["plan_status"], "draft")
 
+    def test_a_changed_contract_starts_a_new_count_of_rejections(self):
+        self.cli("confirm", str(self.file))
+        for _ in range(3):
+            self.verdict("--rejected")
+        self.edit("print a JSON array of items", "print a JSON object")
+        self.cli("confirm", str(self.file))
+        self.assertEqual(self.checked()["counts"]["rejections"], 0)
+
+    def test_approved_by_hand_is_not_approved(self):
+        self.cli("confirm", str(self.file))
+        self.edit("status: draft", "status: approved")
+        self.assertTrue(any("no reviewer is recorded" in x for x in self.checked()["problems"]))
+
+    def test_plan_edited_after_approval_needs_the_reviewer_again(self):
+        self.cli("confirm", str(self.file))
+        self.verdict("--approved")
+        self.assertEqual(self.checked()["status"], "ok")
+        self.edit("Check: the existing tests pass unchanged.", "Check (manual): someone looks.")
+        self.assertTrue(any("changed after the reviewer approved" in x for x in self.checked()["problems"]))
+
+    def test_unknown_family_is_refused(self):
+        self.cli("confirm", str(self.file))
+        code, out = self.verdict("--approved", reviewer="someone/mystery-model")
+        self.assertEqual((code, out["status"]), (1, "refused"))
+
+    def test_confirm_on_a_plan_without_frontmatter_leaves_it_valid(self):
+        self.file.write_text(self.PLAN.split("---\n", 2)[2], encoding="utf-8")
+        self.cli("confirm", str(self.file))
+        res = self.checked()
+        self.assertEqual((res["status"], res["plan_status"], res["contract_status"]), ("ok", "draft", "confirmed"))
+
 
 if __name__ == "__main__":
     unittest.main()

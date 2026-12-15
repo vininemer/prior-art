@@ -14,7 +14,14 @@ const { workflow, step, agent, title, subject, every, store, start, pullRequests
 
 const PREFIX = "sota/projects/";
 const Project = Schema.Struct({ path: Schema.String });
-const Seen = Schema.Struct({ since: Schema.String, numbers: Schema.Array(Schema.Number) });
+// `numbers`: pull requests already handled. `floor`: when the first pass saw a full page, older
+// merged pull requests were left out of it; numbers below that page are never started.
+const Seen = Schema.Struct({
+  since: Schema.String,
+  numbers: Schema.Array(Schema.Number),
+  floor: Schema.optional(Schema.Number),
+});
+const PAGE = 50;
 const Done = Schema.Struct({ roadmap: Schema.String, docs: Schema.String });
 
 const brief = (pr) => `A pull request was merged: ${pr.url} ("${pr.title}"), from ${pr.headBranch} into ${pr.baseBranch}.
@@ -53,6 +60,7 @@ workflow(
       store.entries(PREFIX, Project),
     );
     let started = 0;
+    const failed = [];
     for (const { key, value } of projects) {
       const name = key.slice(PREFIX.length);
       // One step per project, as data: a project whose host cannot be read is tried again next time.
@@ -60,26 +68,35 @@ workflow(
         `merged/${name}`,
         { returns: Schema.Number },
         Effect.gen(function* () {
-          const prs = yield* pullRequests.list({ project: value.path, state: "merged", limit: 50 });
+          const prs = yield* pullRequests.list({ project: value.path, state: "merged", limit: PAGE });
           const seen = store.entry(`sota/seen/${name}`, Seen);
           const before = yield* seen.get;
           if (Option.isNone(before)) {
-            yield* seen.set({ since: tick.scheduledAt, numbers: prs.map((p) => p.number) });
+            const numbers = prs.map((p) => p.number);
+            const floor = prs.length >= PAGE ? Math.min(...numbers) : 0;
+            yield* seen.set({ since: tick.scheduledAt, numbers, floor });
             return 0;
           }
           const since = Date.parse(before.value.since);
-          let n = 0;
+          const floor = before.value.floor ?? 0;
+          const handled = [];
           for (const pr of prs) {
             if (pr.headBranch.startsWith("sota/")) continue;
-            if (before.value.numbers.includes(pr.number) || Date.parse(pr.updatedAt) <= since) continue;
+            if (pr.number < floor || before.value.numbers.includes(pr.number)) continue;
+            if (Date.parse(pr.updatedAt) <= since) continue;
             yield* start(afterMerge, pr, { key: `sota-merge/${name}/${pr.number}/`, subject: pr });
-            n += 1;
+            handled.push(pr.number);
           }
-          return n;
+          if (handled.length) {
+            yield* seen.set({ ...before.value, numbers: [...before.value.numbers, ...handled] });
+          }
+          return handled.length;
         }),
       );
       if (result.outcome === "done") started += result.value;
+      else failed.push(name); // shown in the title, so a project that stopped working is seen
     }
-    yield* title(`After merge: ${projects.length} projects, ${started} pull requests`);
+    const failures = failed.length ? `, could not read: ${failed.join(", ")}` : "";
+    yield* title(`After merge: ${projects.length} projects, ${started} pull requests${failures}`);
   }),
 );

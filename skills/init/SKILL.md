@@ -17,7 +17,7 @@ Leave the repository in a state where an agent can clone it, build it, test it a
 - **build-command** and **test-command**: a line `- Build: \`<command>\`` and a line `- Test: \`<command>\``, one command each, the way the project really runs them. A project with no build says `- Build: none (<why>)`. The test command gives a clear pass or fail by its exit code.
 - **tool-files-point-to-agent-file**: `CLAUDE.md` holds `@AGENTS.md` (Claude Code imports it); a `GEMINI.md`, when present, points to `AGENTS.md` too. Instructions live in one place.
 - **roadmap**: a Backlog.md roadmap in `backlog/` with the columns `A fazer`, `Em obra`, `Entregue`, reading other branches.
-- **lint**: every instruction file (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, files under `rules/` and `references/`) is within its budget (200 lines, 300 under `references/`), and the paths and `npm run`, `pnpm run`, `yarn run`, `make` commands it cites exist.
+- **lint**: every instruction file (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, files under `rules/` and `references/`) is within its budget (200 lines, 300 under `references/`) and its links exist. In the repository's own agent files, the paths and the `npm run`, `pnpm`, `yarn` and `make` commands cited as code exist too.
 
 `init.py check --run` also runs the build and test commands and records their exit codes. `init.py lint [files]` runs the lint alone.
 
@@ -45,7 +45,7 @@ Leave the repository in a state where an agent can clone it, build it, test it a
 
    Done when both are in place, or you said why not.
 
-7. **Reply.** The checks before and after, what changed in each file in one line, the T3 setup, and what is still failing and why.
+7. **Reply**, in the user's language. Open with two or three plain lines: whether the repository is ready for agents now, what changed for whoever works in it, and what still fails and why. End with a technical section: the checks before and after, each changed file in one line, and the T3 setup.
 
 ## Keeping it lean
 

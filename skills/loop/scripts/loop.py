@@ -233,8 +233,10 @@ def _git_revision(top: Path) -> dict:
     head = _git(top, "rev-parse", "--verify", "--quiet", "HEAD")
     head_sha = head.stdout.decode().strip() if head.returncode == 0 else ""
     if head_sha:
-        tree = _git(top, "ls-tree", "-r", "--full-tree", "HEAD")
-        for line in tree.stdout.decode("utf-8", "replace").splitlines():
+        tree = _git(top, "ls-tree", "-r", "-z", "--full-tree", "HEAD")  # -z: paths with accents stay unquoted
+        for line in tree.stdout.decode("utf-8", "replace").split("\0"):
+            if not line:
+                continue
             path = line.split("\t", 1)[-1]
             if not _excluded(path):
                 h.update(line.encode("utf-8") + b"\n")
@@ -379,7 +381,8 @@ def gate(state: dict, rev: dict) -> dict:
                 f"verification: no one has checked the acceptance criteria on revision {rev['head']}; have a "
                 f"verifier who did not write the code check each one and record it with `{SCRIPT} verify`")
         else:
-            failed = [k for k, kind in criteria.items() if kind == "auto" and v["results"].get(k, {}).get("status") != "pass"]
+            status = {k: v["results"].get(k, {}).get("status") for k in criteria}
+            failed = [k for k, kind in criteria.items() if status[k] == "fail" or (kind == "auto" and status[k] != "pass")]
             if failed:
                 missing.append(f"verification on revision {rev['head']}: {', '.join(failed)} did not pass; "
                                "fix the code, then run the check, the review and the verification again")

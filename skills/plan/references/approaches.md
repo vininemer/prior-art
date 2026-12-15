@@ -1,6 +1,6 @@
 # Approaches
 
-Read this at step 5, once you understand what the user wants and before writing anything up.
+Read this at step 5, after the user confirmed the story and criteria and before writing the plan.
 
 ## When to lay them out
 
@@ -25,8 +25,6 @@ Say whether each one reuses an existing pattern, extends an existing capability,
 
 ## Recommending
 
-Show all approaches first, then recommend. Leading with the recommendation anchors the user before they have seen the alternatives. Recommend the approach that meets the user's goal with the least added scope, and offer anything larger as the alternative it is.
-
-Then ask which way they want to go, as a question in the next round, with your recommendation as the first option. If the user has handed you the how ("your call", or they only talk about outcomes), say which one you are going with and why, and move on; record it as `D-n ... (assumed)` so they can still reject it.
+The how is yours, not the user's: do not ask them to pick. Choose the approach that meets every criterion with the least added scope, record it as `D-n ... (assumed)`, and move on; the reviewer who approves the plan judges the choice. Ask the user only when an approach would change the story or a criterion, and then the contract goes back to them for confirmation.
 
 The plan keeps the approaches: the ones considered, what each trades off, which was picked and why.

@@ -28,6 +28,7 @@ TOOL_FILES = ("CLAUDE.md", "GEMINI.md")
 MAX_LINES = 200          # agent files, SKILL.md, rules
 MAX_LINES_REFERENCE = 300  # files under a references/ folder
 MAX_HOOK_BLOCKS = 3
+RUN_TIMEOUT = 900  # seconds for a build or test command in `check --run`
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", "target"}
 ROADMAP_STATUSES = ("A fazer", "Em obra", "Entregue")
 
@@ -37,7 +38,17 @@ NO_COMMAND = re.compile(r"^(none|nenhum|nenhuma|n/a)\b", re.IGNORECASE)
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 SPAN = re.compile(r"`([^`\n]+)`")
 PATH = re.compile(r"^(?:\.{1,2}/)?[\w.-]+(?:/[\w.-]+)*/[\w.-]+\.[A-Za-z0-9]{1,6}$")
-RUN_CMD = re.compile(r"\b(npm|pnpm|yarn)\s+run\s+([\w:.-]+)")
+RUN_CMD = re.compile(r"\b(npm\s+run|pnpm(?:\s+run)?|yarn(?:\s+run)?)\s+([\w:.][\w:.-]*)")
+# pnpm and yarn run a script without `run`, but these words are their own commands, not scripts.
+PM_BUILTINS = {
+    "add", "audit", "autoclean", "bin", "c", "cache", "catalog", "check", "config", "constraints", "create",
+    "dedupe", "deploy", "dlx", "doctor", "env", "exec", "explain", "fetch", "generate-lock-entry", "global",
+    "help", "i", "import", "info", "init", "install", "licenses", "link", "list", "login", "logout", "ls",
+    "node", "npm", "outdated", "owner", "pack", "patch", "patch-commit", "plugin", "policies", "prune",
+    "publish", "rb", "rebuild", "remove", "rm", "root", "run", "search", "self-update", "server", "set",
+    "setup", "stage", "store", "tag", "team", "un", "uninstall", "unlink", "unplug", "up", "update",
+    "upgrade", "version", "versions", "why", "workspace", "workspaces",
+}
 SHELL_FENCES = {"", "sh", "bash", "zsh", "shell", "console", "powershell", "ps1", "pwsh", "cmd", "bat"}
 MAKE_CMD = re.compile(r"(?:^|[\s;&|(])make\s+([\w.][\w.-]*)")  # an option such as -C is not a target
 
@@ -62,6 +73,16 @@ def budget(rel: str) -> int:
 
 
 def instruction_files(root: Path) -> list[str]:
+    """Instruction files of the repository: in git, the tracked and unignored ones; else a walk."""
+    try:
+        ls = subprocess.run(["git", "-c", "core.quotepath=false", "ls-files", "-z", "--cached", "--others",
+                             "--exclude-standard"], cwd=str(root), capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        ls = None
+    if ls is not None and ls.returncode == 0:
+        names = ls.stdout.decode("utf-8", "replace").split("\0")
+        return sorted({n for n in names if n and is_instruction_file(n) and (root / n).is_file()
+                       and not set(Path(n).parts[:-1]) & SKIP_DIRS})
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
@@ -105,26 +126,44 @@ def lint_file(root: Path, rel: str) -> list[str]:
     # files: a skill's text names files of the projects it will work on, not of this one.
     own_file = Path(rel).name in (AGENT_FILE, *TOOL_FILES)
     bases = [path.parent, *[d for d in path.parents if (d / "SKILL.md").is_file()][:1], root]
-    in_fence = shell = False
+    fence = None  # (marker character, length) of the open code fence
+    shell = False
     for n, line in enumerate(lines, 1):
         stripped = line.strip()
-        if stripped.startswith(("```", "~~~")):
-            in_fence = not in_fence
-            shell = in_fence and stripped.lstrip("`~").strip().lower() in SHELL_FENCES
+        m = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+        if m and fence is None:
+            fence = (m.group(1)[0], len(m.group(1)))
+            shell = m.group(2).strip().lower() in SHELL_FENCES
             continue
-        # Commands are claims only as code (a shell fence or a backtick span): "make sure" in prose,
-        # a markdown or mermaid example and a shell comment are not.
-        snippets = ([line] if shell and not stripped.startswith("#") else []) if in_fence else SPAN.findall(line)
+        if m and fence and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
+            fence = None
+            continue
+        # Commands are claims only as code (a shell fence or a backtick span) in the repository's own
+        # agent files: "make sure" in prose, a markdown or mermaid example, a shell comment and a
+        # skill's example for other projects are not.
+        if not own_file:
+            snippets = []
+        elif fence:
+            snippets = [line] if shell and not stripped.startswith("#") else []
+        else:
+            snippets = SPAN.findall(line)
         for code in snippets:
             for tool, name in RUN_CMD.findall(code):
-                if scripts is not None and name not in scripts:
-                    problems.append(f"{rel}:{n}: `{tool} run {name}` is not a script in package.json")
+                tool = " ".join(tool.split())
+                if tool in ("pnpm", "yarn") and name in PM_BUILTINS:
+                    continue
+                if scripts is None:
+                    problems.append(f"{rel}:{n}: `{tool} {name}` needs a package.json with that script, and there is none")
+                elif name not in scripts:
+                    problems.append(f"{rel}:{n}: `{tool} {name}` is not a script in package.json")
             for name in MAKE_CMD.findall(code):
-                if targets is not None and name not in targets:
+                if targets is None:
+                    problems.append(f"{rel}:{n}: `make {name}` needs a Makefile, and there is none")
+                elif name not in targets:
                     problems.append(f"{rel}:{n}: `make {name}` is not a target in the Makefile")
-        if in_fence:
+        if fence:
             continue  # paths in examples are not claims about this repository
-        cited = [m.group(1).split("#")[0] for m in LINK.finditer(line)]
+        cited = [m.group(1).split("#")[0] for m in LINK.finditer(SPAN.sub("", line))]
         cited = [c for c in cited if c and not re.match(r"^[a-z][a-z0-9+.-]*:", c, re.IGNORECASE)]
         if own_file:
             cited += [s for s in SPAN.findall(line) if PATH.match(s)]
@@ -151,11 +190,11 @@ def _command(text: str, pattern: re.Pattern) -> str | None:
         if not m:
             continue
         value = m.group(2).strip()
+        if NO_COMMAND.match(value):
+            return ""  # stated: this project has none, whatever the reason quotes
         span = SPAN.search(value)
         if span:
             return span.group(1).strip()
-        if NO_COMMAND.match(value):
-            return ""  # stated: this project has none
     return None
 
 
@@ -201,7 +240,12 @@ def readiness(root: Path, run: bool = False) -> dict:
         for cid, cmd in (("build-runs", build), ("tests-run", test)):
             if not cmd:
                 continue
-            p = subprocess.run(cmd, shell=True, cwd=str(root), capture_output=True, text=True)
+            try:
+                p = subprocess.run(cmd, shell=True, cwd=str(root), capture_output=True, stdin=subprocess.DEVNULL,
+                                   timeout=RUN_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                add(cid, False, f"`{cmd}` did not finish in {RUN_TIMEOUT}s (a watch mode, or waiting for input?)")
+                continue
             add(cid, p.returncode == 0, f"`{cmd}` exited {p.returncode}")
     failing = [c["id"] for c in checks if not c["pass"]]
     return {"status": "ready" if not failing else "not-ready", "failing": failing, "checks": checks,
@@ -239,10 +283,10 @@ def hook_decision(payload: dict, agy: bool):
     """Hold the agent back while instruction files it changed fail the lint, at most 3 times."""
     cwd = Path(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     found = changed_instruction_files(cwd)
-    if not found or not found[1]:
+    if not found:
         return None
     root, changed = found
-    problems = lint(root, changed)
+    problems = lint(root, changed) if changed else []
     session = str(payload.get("session_id") or payload.get("conversationId") or "no-session")
     key = "-".join(hashlib.sha1(x.encode("utf-8")).hexdigest()[:10]
                    for x in (os.path.normcase(str(root.resolve())), session))

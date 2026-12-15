@@ -271,6 +271,23 @@ class Tools(unittest.TestCase):
     def test_a_missing_program_is_an_error_not_a_crash(self):
         self.assertFalse(install.run(["no-such-program-for-state-of-the-art", "setup"]))
 
+    def test_dry_run_runs_no_tool(self):
+        import contextlib
+        import io
+        from unittest import mock
+
+        def refuse(cmd):
+            raise AssertionError(f"--dry-run ran {cmd}")
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(install, "run", refuse), \
+                mock.patch.object(install.Path, "home", lambda: Path(tmp)), \
+                mock.patch.object(install.shutil, "which", lambda name: f"/bin/{name}" if name in {"npm", "go", "claude"} else None), \
+                mock.patch.dict(os.environ, {"GOBIN": tmp, "STATE_OF_THE_ART_HOME": tmp}), \
+                contextlib.redirect_stdout(out):
+            install.main(["--dry-run"])
+        self.assertIn("would run: npm i -g backlog.md", out.getvalue())
+
     def test_no_cloud_command(self):
         cmds, _ = self.commands({"npm", "go", "claude", "codex", "agy"})
         self.assertFalse(any("cloud" in part for c in cmds for part in c))
@@ -303,6 +320,15 @@ class Workflows(unittest.TestCase):
 
     def test_without_t3_nothing_happens(self):
         self.assertEqual(install.apply_workflows(self.home), [])
+
+    def test_the_workflow_parses(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        p = subprocess.run([node, "--check", str(ROOT / "workflows" / "sota-after-merge.ts")], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
 
 
 if __name__ == "__main__":
