@@ -1,9 +1,10 @@
 ---
 id: TASK-2
 title: H2. O plano é da IA
-status: Em obra
+status: Entregue
 assignee: []
 created_date: '2026-12-15T17:19:51Z'
+updated_date: '2026-12-15T19:34:22Z'
 labels: []
 dependencies: []
 ordinal: 2000
