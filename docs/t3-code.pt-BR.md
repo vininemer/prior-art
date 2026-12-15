@@ -61,17 +61,23 @@ Programas de agente abertos fora do T3 não recebem os servidores do gateway. Se
 
 ## Hooks
 
-O plugin tem um único hook de Stop. Ele fica em silêncio a não ser que haja uma pesquisa ou um loop ativo no projeto; aí ele segura o "pronto" até as verificações passarem, no máximo três vezes, e depois deixa o agente parar com o trabalho marcado como incompleto. O Claude Code e o Codex leem `hooks/hooks.json`; o Antigravity lê o `hooks.json` da raiz. A peça `learn` acrescenta hooks leves e silenciosos que registram as chamadas de ferramenta para revisão depois; eles nunca travam o agente.
+O plugin tem um único hook de Stop. Ele fica em silêncio a não ser que haja uma pesquisa ou um loop ativo no projeto, ou que o agente tenha mudado um arquivo de instruções (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, um `SKILL.md`, arquivos em `rules/` ou `references/`) que não passa no lint do `init`; aí ele segura o "pronto" até isso ser corrigido, no máximo três vezes, e depois deixa o agente parar dizendo o que faltou. Uma pesquisa ou um loop pertence à sessão que o começou; outras sessões na mesma pasta não são seguradas. O Claude Code e o Codex leem `hooks/hooks.json`; o Antigravity lê o `hooks.json` da raiz. A peça `learn` acrescenta hooks leves e silenciosos que registram as chamadas de ferramenta para revisão depois; eles nunca travam o agente.
 
 O State of the Art não injeta texto no começo da sessão.
 
 ## Memória
 
-A memória continua com o Hindsight, instalado pelo pacote coding-agents dele em cada agente (hooks e um servidor MCP), como o conselho e o levantamento de memória recomendaram (`docs/study/synthesis.md`). O State of the Art não instala nem configura o Hindsight. O que o `learn` produz (skills aprendidas e lições) fica em `~/.state-of-the-art/learned/`, fora da pasta do plugin, para nenhuma atualização apagar.
+A memória é o [Engram](https://github.com/Gentleman-Programming/engram): um binário e um arquivo SQLite neste computador, sem nuvem. O `install.py` instala e roda a configuração do próprio Engram em cada agente (`engram setup claude-code`, `codex`, `antigravity-cli`; o Antigravity dentro do T3 pega de `~/.gemini`), então o servidor MCP dele fica dentro de cada agente, escrito pelo Engram. Uma lição que é um fato ou uma regra vai para lá com `scope: project` (este repositório) ou `scope: personal` (todos os repositórios); os agentes buscam nos dois (a segunda busca com `all_projects: true`, porque sem isso o Engram só olha o repositório atual), atualizam uma lição em vez de gravar outra igual e apagam uma errada com `engram delete <id> --hard`. O que o `learn` produz (skills aprendidas e lições) fica em `~/.state-of-the-art/learned/`, fora da pasta do plugin, para nenhuma atualização apagar.
 
 ## Workflows e worktrees
 
-Os workflows do T3 (`~/.t3/workflows/*.ts`) são automações de vários passos que sobrevivem a reinícios: conversas, agendamentos, webhooks, aprovações. A versão 0.0.1 não traz nenhum; o `loop` roda numa conversa normal.
+Os workflows do T3 (`~/.t3/workflows/*.ts`) são automações de vários passos que sobrevivem a reinícios: conversas, agendamentos, webhooks, aprovações. São um recurso do Labs: ligue em Configurações → Labs → Workflows. O `loop` roda numa conversa normal.
+
+O State of the Art traz um, o [`workflows/sota-after-merge.ts`](../workflows/sota-after-merge.ts), que o `install.py` copia para `~/.t3/workflows/`. A cada 10 minutos ele olha os pull requests mergeados de cada repositório que o `init` registrou (`init.py register`). Para cada um novo, um agente numa worktree nova passa para Entregue a história da linha `Roadmap: TASK-<n>` do pull request, com um commit só desse arquivo no branch principal, ou com um pull request pequeno quando o branch é protegido; depois decide se o merge deixou algum doc ou arquivo de instruções errado e, se deixou, abre um pull request pequeno numa branch `sota/docs-<n>`. Ele nunca faz merge. Na primeira passada por um repositório, ele só guarda o que já estava mergeado. Uma execução cujo agente falhou fica esperando você na página de Workflows.
+
+Antes de confiar nele, confira uma vez num repositório de teste. Registre o repositório e espere a primeira passada do workflow (uns 10 minutos depois de o arquivo carregar; a página de Workflows mostra a execução), porque essa passada só guarda o que já estava mergeado. Depois mergeie um pull request que troca um comando citado no README (espera um pull request de docs) e um que só muda código interno (espera nenhum), uma vez com o branch principal sem proteção (espera o commit de status) e outra com proteção (espera o pull request pequeno).
+
+O roadmap é o [Backlog.md](https://github.com/MrLesk/Backlog.md) na pasta `backlog/` de cada repositório, com as colunas A fazer, Em obra e Entregue. O `init` acrescenta ao projeto no T3 um botão Roadmap que roda o `backlog browser` e abre o quadro na prévia do T3; ele lê as outras branches também, então uma história em andamento numa branch aparece como Em obra.
 
 O `delegate_task` com `isolation: "worktree"` dá a um agente filho uma cópia própria do repositório, para trabalho em paralelo que não pode se atropelar. O `orchestrate` usa isso quando dois trabalhadores mexeriam nos mesmos arquivos.
 

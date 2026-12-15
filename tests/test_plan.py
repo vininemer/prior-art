@@ -294,6 +294,16 @@ class Paths(unittest.TestCase):
             sys.path.remove(str(research))
         self.assertEqual(plan.project_key(self.project), pa._default_root(self.project).name)
 
+    def test_worktree_finds_the_main_folders_plans(self):
+        def git(*args, cwd=self.project):
+            subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
+        git("init", "-q")
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x")
+        tree = Path(self.tmp.name) / "tree"
+        git("worktree", "add", "-q", str(tree))
+        self.assertEqual(plan.project_key(tree), plan.project_key(self.project))
+        self.assertEqual(plan.plan_dir(tree), plan.plan_dir(self.project))
+
 
 class Cli(unittest.TestCase):
     def run_cli(self, *args, env=None):
@@ -328,6 +338,105 @@ class Cli(unittest.TestCase):
             self.assertEqual((code, out["status"]), (1, "problems"))
             self.assertIn("too long", out["problems"][0])
             self.assertIn("STATE_OF_THE_ART_HOME", out["problems"][0])
+
+
+class Contract(unittest.TestCase):
+    """The user confirms the story and the criteria; a reviewer from another family approves the plan."""
+
+    PLAN = GOOD_EN.replace("## Goal", "## Story\n\nAs someone who scripts around the to-do tool, I want JSON output.\n\n## Goal")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.file = Path(self.tmp.name) / "plan.md"
+        self.file.write_text(self.PLAN, encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def cli(self, *args):
+        p = subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8")
+        return p.returncode, json.loads(p.stdout)
+
+    def checked(self):
+        return check(self.file.read_text(encoding="utf-8"))
+
+    def edit(self, old, new):
+        text = self.file.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        self.file.write_text(text.replace(old, new), encoding="utf-8")
+
+    def verdict(self, *flags, reviewer="antigravity/gemini-4-neon", author="claudeAgent/claude-opus-5-5"):
+        return self.cli("verdict", str(self.file), *flags, "--reviewer", reviewer, "--author", author)
+
+    def test_draft_until_confirmed(self):
+        self.assertEqual(self.checked()["contract_status"], "draft")
+        code, out = self.cli("confirm", str(self.file), "--task", "task-7")
+        self.assertEqual((code, out["contract_status"]), (0, "confirmed"))
+        res = self.checked()
+        self.assertEqual((res["status"], res["contract_status"]), ("ok", "confirmed"))
+        self.assertIn("task: task-7", self.file.read_text(encoding="utf-8"))
+
+    def test_changed_criterion_needs_the_user_again(self):
+        self.cli("confirm", str(self.file))
+        self.edit("print a JSON array of items", "print a JSON object")
+        res = self.checked()
+        self.assertEqual((res["status"], res["contract_status"]), ("problems", "changed"))
+        self.edit("As someone", "As anyone")  # the story counts too
+        self.assertEqual(self.checked()["contract_status"], "changed")
+
+    def test_changed_check_keeps_the_contract(self):
+        self.cli("confirm", str(self.file))
+        self.edit("Check: a new test runs the command and parses the output.", "Check: a new test parses the output.")
+        self.assertEqual(self.checked()["contract_status"], "confirmed")
+
+    def test_contract_longer_than_one_screen(self):
+        many = "\n".join(f"- **AC-{n}** The list has item {n}. Check: a test." for n in range(4, 34))
+        self.edit("## Steps", many + "\n\n## Steps")
+        res = self.checked()
+        self.assertEqual(res["counts"]["contract_lines"], 1 + 33)
+        self.assertTrue(any("one screen" in x for x in res["problems"]))
+
+    def test_approved_needs_a_confirmed_contract(self):
+        self.edit("status: draft", "status: approved")
+        self.assertTrue(any("not confirmed" in x for x in self.checked()["problems"]))
+
+    def test_verdict_refused_before_the_user_confirms(self):
+        code, out = self.verdict("--approved")
+        self.assertEqual((code, out["status"]), (1, "refused"))
+
+    def test_verdict_refused_from_the_authors_family(self):
+        self.cli("confirm", str(self.file))
+        code, out = self.verdict("--approved", reviewer="claudeAgent/claude-sonnet-5-5")
+        self.assertEqual((code, out["status"]), (1, "refused"))
+        self.assertIn("another family", out["problems"][0])
+
+    def test_approval_from_another_family(self):
+        self.cli("confirm", str(self.file))
+        code, out = self.verdict("--approved")
+        self.assertEqual((code, out["plan_status"]), (0, "approved"))
+        res = self.checked()
+        self.assertEqual((res["status"], res["plan_status"]), ("ok", "approved"))
+
+    def test_approval_refused_while_a_blocking_question_is_open(self):
+        self.cli("confirm", str(self.file))
+        self.edit("(non-blocking)", "(blocking)")
+        code, out = self.verdict("--approved")
+        self.assertEqual((code, out["status"]), (1, "refused"))
+        self.assertIn("blocking questions", out["problems"][0])
+
+    def test_third_rejection_asks_the_user_and_approval_resets(self):
+        self.cli("confirm", str(self.file))
+        outs = [self.verdict("--rejected")[1] for _ in range(3)]
+        self.assertEqual([o["ask_user"] for o in outs], [False, False, True])
+        self.verdict("--approved")
+        self.assertEqual(self.checked()["counts"]["rejections"], 0)
+
+    def test_confirming_a_changed_contract_sends_the_plan_back_to_review(self):
+        self.cli("confirm", str(self.file))
+        self.verdict("--approved")
+        self.edit("print a JSON array of items", "print a JSON object")
+        code, out = self.cli("confirm", str(self.file))
+        self.assertEqual(out["plan_status"], "draft")
 
 
 if __name__ == "__main__":

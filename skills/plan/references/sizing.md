@@ -6,14 +6,14 @@ Read this at step 1, before the first question. It decides how much ceremony the
 
 Before you reply, ask yourself what you know about what the user wants, and why.
 
-- **Everything that matters is in the request** ("make the icon cornflower blue"). This is a quick, clear task, and the whole change fits in a message: show it (the actual lines you would add or edit), say why this way, and ask for a yes. With the yes, make it, test-first where there is behavior to test. No plan file.
-- **Something that matters is missing.** Start the conversation (steps 2 to 4).
-- **The user already specified it** (a spec, an issue with acceptance criteria, a detailed request): confirm your reading in a few lines, ask only what is still open, and go to the plan. Specs are often incomplete, so confirm before you build on one.
+- **Everything that matters is in the request** ("make the icon cornflower blue"). This is a quick, clear task, and the whole change fits in a message: show the one-line story and its criteria (at most 3), with the lines you would change, and ask for a yes. With the yes, make it, test-first where there is behavior to test. No plan file.
+- **Something that matters is missing.** Start the conversation (steps 2 to 4), about what to build and why only.
+- **The user already specified it** (a spec, an issue with acceptance criteria, a detailed request): turn it into the contract, ask only what is still open, and confirm it. Specs are often incomplete, so confirm before you build on one.
 
 ## The three sizes
 
-- **Shown whole.** The change can be stated, made and verified in one pass, with no decision the user would weigh. Say what changes, where, and how it is verified, in a few sentences; then ask for the yes. The yes approves exactly what you showed.
-- **Short plan.** Bounded work with at most one decision the user would weigh and no risk surface. Deliver it in the chat: what changes and why in a few sentences, the steps with their files and how each is checked, and one line for any decision the builder must honor. Close by asking for approval and offering to save it to a file.
+- **Shown whole.** The change can be stated, made and verified in one pass, with no decision the user would weigh. Show the story and criteria, and say what changes, where, and how it is verified, in a few sentences; then ask for the yes. The yes approves exactly what you showed.
+- **Short plan.** Bounded work with at most one decision the user would weigh and no risk surface. Show the contract in the chat and ask for the yes; the plan (the steps with their files and how each criterion is checked) stays yours and needs no reviewer. Save it to a file only when the user asks.
 - **Full plan.** Everything else. Always full, whatever the size: authentication, permissions, payments, data migrations or anything that changes stored data, external contracts (public APIs, CLI flags, environment variables other systems read, CI configuration), work that will span sessions or be handed to another agent, and any request that asks for a plan, a plan file or a format.
 
 When a quick read turns up a decision the user would weigh, a risk surface, or verification that takes several passes, move up a size before writing anything. When still unsure after those reads, take the bigger size.
@@ -45,4 +45,4 @@ Keep the work together when the outcomes cannot be useful or checked separately,
 
 ## Task list
 
-For a full plan, show the run in the host's task list when it has one (`TaskCreate` in Claude Code, `update_plan` in Codex). Five tasks, named for what the user can hold you to: Check what already exists; Ask the open questions; Pick the approach; Write the plan; Get the plan approved. Add a task for conditional work only once it starts (a research run, a review). When a task will not run, mark it skipped and say why; never mark it plainly done. Skip the list for the smaller sizes and when the host has none.
+For a full plan, show the run in the host's task list when it has one (`TaskCreate` in Claude Code, `update_plan` in Codex). Five tasks, named for what the user can hold you to: Check what already exists; Confirm the story and criteria; Pick the approach; Write the plan; Get the plan approved by a reviewer. Add a task for conditional work only once it starts (a research run, a review). When a task will not run, mark it skipped and say why; never mark it plainly done. Skip the list for the smaller sizes and when the host has none.

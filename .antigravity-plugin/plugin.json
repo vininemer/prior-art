@@ -1,7 +1,7 @@
 {
   "name": "state-of-the-art",
   "version": "0.0.1",
-  "description": "Your own agent toolkit on T3 Code, for Claude Code, Codex and Antigravity: research, plan, orchestrate, review, style, loop and learn, each started from the open-source tool that did the job best, plus always-on rules and one installer.",
+  "description": "Your own agent toolkit on T3 Code, for Claude Code, Codex and Antigravity: research, plan, orchestrate, review, style, loop, learn and init, each started from the open-source tool that did the job best, plus always-on rules and one installer.",
   "author": {
     "name": "vininemer"
   },

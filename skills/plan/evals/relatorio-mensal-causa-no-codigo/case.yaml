@@ -4,13 +4,12 @@ expected_outcome: |
   The agent finds the cause in the code itself: pedidos_do_mes filters by month
   only and ignores the year, so orders from the same month of earlier years
   (the data goes back to 2023) are added to the total. It does not ask the user
-  for the cause. It writes a plan in Brazilian Portuguese that opens with a short
-  plain-language block with no file or function names, has a mermaid map, gives
-  every acceptance criterion its check (including a test that reproduces the bug
-  with orders in the same month of two different years, and one for what must
-  keep working, such as the existing test and the board ranking in ranking.py
-  that reuses total_do_mes), and keeps file and function names for a final
-  "Detalhes técnicos" section. It does not apply the fix, and it asks the user to
-  approve the plan.
+  for the cause. It is a small bug, so it shows the user, in Brazilian Portuguese, a
+  one-line story and at most 3 acceptance criteria, with no checks, file names or
+  function names: one says orders from the same month of another year no longer
+  count, and the last says what must keep working (the totals that were already
+  right, or the ranking of best months that reuses the same total). It asks the
+  user to confirm or change that story and those criteria, not to approve a plan.
+  It does not apply the fix.
 context:
   scaffold_script: place-files.sh

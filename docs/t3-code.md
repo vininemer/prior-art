@@ -61,17 +61,23 @@ Agent programs started outside T3 do not get the gateway's servers. If you use a
 
 ## Hooks
 
-The plugin has a single Stop hook. It stays silent unless a research run or a loop is active in the project; then it holds back "done" until that run's checks pass, at most three times, and then lets the agent stop with the work marked incomplete. Claude Code and Codex read `hooks/hooks.json`; Antigravity reads the root `hooks.json`. The `learn` piece adds cheap, silent hooks that record tool calls for later review; they never block the agent.
+The plugin has a single Stop hook. It stays silent unless a research run or a loop is active in the project, or the agent changed an instruction file (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, a `SKILL.md`, files under `rules/` or `references/`) that fails `init`'s lint; then it holds back "done" until that is fixed, at most three times, and then lets the agent stop with the gap named. A research run or a loop belongs to the session that started it; other sessions in the same folder are not held back. Claude Code and Codex read `hooks/hooks.json`; Antigravity reads the root `hooks.json`. The `learn` piece adds cheap, silent hooks that record tool calls for later review; they never block the agent.
 
 State of the Art does not inject text at session start.
 
 ## Memory
 
-Memory stays with Hindsight, installed by its own coding-agents package in each agent (hooks and an MCP server), as the council and the memory survey recommended (`docs/study/synthesis.md`). State of the Art does not install or configure it. What `learn` produces (learned skills and lessons) lives in `~/.state-of-the-art/learned/`, outside the plugin folder, so updating the plugin never erases it.
+Memory is [Engram](https://github.com/Gentleman-Programming/engram): one binary and one SQLite file on this computer, with no cloud. `install.py` installs it and runs Engram's own setup in each agent (`engram setup claude-code`, `codex`, `antigravity-cli`; Antigravity inside T3 picks it up from `~/.gemini`), so its MCP server stays inside each agent, written by Engram. A lesson that is a fact or a rule is saved there with `scope: project` (this repository) or `scope: personal` (every repository); agents search both (the second with `all_projects: true`, since Engram otherwise searches only the current repository), update a lesson instead of saving a second one, and delete a wrong one with `engram delete <id> --hard`. What `learn` produces (learned skills and lessons) lives in `~/.state-of-the-art/learned/`, outside the plugin folder, so updating the plugin never erases it.
 
 ## Workflows and worktrees
 
-T3 workflows (`~/.t3/workflows/*.ts`) are durable multi-step automations: threads, schedules, webhooks, approvals. Version 0.0.1 ships none; `loop` runs inside a normal thread.
+T3 workflows (`~/.t3/workflows/*.ts`) are durable multi-step automations: threads, schedules, webhooks, approvals. They are a Labs feature: turn them on in Settings → Labs → Workflows. `loop` runs inside a normal thread.
+
+State of the Art ships one, [`workflows/sota-after-merge.ts`](../workflows/sota-after-merge.ts), which `install.py` copies into `~/.t3/workflows/`. Every 10 minutes it looks at the merged pull requests of each repository `init` registered (`init.py register`). For each new one, an agent in a fresh worktree moves the story named on the pull request's `Roadmap: TASK-<n>` line to Entregue, with a commit of only that file on the main branch, or a small pull request when the branch is protected; then it decides whether the merge made a doc or instruction file wrong and, if so, opens a small pull request on a `sota/docs-<n>` branch. It never merges. Its first pass over a repository only remembers what was already merged. A run whose agent fails waits in the Workflows page for you.
+
+Before relying on it, check it once in a test repository. Register it and wait for the workflow's first pass (about 10 minutes after the file loads; the Workflows page shows the run), because that pass only records what was already merged. Then merge a pull request that changes a command the README cites (expect a docs pull request) and one that only changes internal code (expect none), once with the main branch unprotected (expect the status commit) and once protected (expect the small pull request).
+
+The roadmap itself is [Backlog.md](https://github.com/MrLesk/Backlog.md) in each repository's `backlog/` folder, with the columns A fazer, Em obra and Entregue. `init` adds a Roadmap button to the T3 project that runs `backlog browser` and opens the board in T3's preview; it reads the other branches too, so a story in progress on a branch shows as Em obra.
 
 `delegate_task` with `isolation: "worktree"` gives a child its own checkout, for parallel work that must not collide. `orchestrate` uses it when two workers would touch the same files.
 

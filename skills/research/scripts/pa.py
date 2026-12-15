@@ -89,6 +89,19 @@ def _state_home() -> Path:
     return Path(env) if env else Path.home() / ".state-of-the-art"
 
 
+# Where `start` finds the id of the session it runs in, as in the loop. The Stop payload
+# carries the same id as `session_id` (Claude Code, Codex) or `conversationId` (Antigravity).
+SESSION_ENV = ("STATE_OF_THE_ART_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")
+
+
+def _env_session():
+    for name in SESSION_ENV:
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    return None
+
+
 def _default_root(project: Path) -> Path:
     """Runs for a project, kept outside it: one folder per project path."""
     resolved = os.path.normcase(str(Path(project).resolve()))
@@ -186,6 +199,7 @@ def cmd_start(args) -> None:
         "seen_urls": [],
         "sources": {},
         "hook_blocks": 0,
+        "session": args.session or _env_session(),
     }
     _save(d, state)
     (root / ".active").write_text(slug, encoding="utf-8")
@@ -628,6 +642,12 @@ def _hook_decision(payload: dict, agy: bool):
     if not (d / "run.json").exists():
         return None
     state = _load(d)
+    session = str(payload.get("session_id") or payload.get("conversationId") or "").strip() or None
+    if session and state.get("session") and session != state["session"]:
+        return None  # another session's run: never hold this one back
+    if session and not state.get("session"):
+        state["session"] = session  # `start` found no session id: the first Stop claims the run
+        _save(d, state)
     res = gate(d, state)
     if res["pass"]:
         return None
@@ -666,6 +686,8 @@ def main(argv=None) -> None:
     s.add_argument("topic")
     s.add_argument("--mode", choices=MODES, default="fast")
     s.add_argument("--force", action="store_true")
+    s.add_argument("--session", help="the id of the session that owns the run (default: found in "
+                   + ", ".join(SESSION_ENV) + "); the Stop hook ignores other sessions")
     s.set_defaults(fn=cmd_start)
 
     s = sub.add_parser("round", help="log a search round's result URLs; prints continue/stop")

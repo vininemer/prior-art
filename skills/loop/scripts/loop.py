@@ -24,7 +24,11 @@ A loop belongs to the session that started it; the hook ignores Stop events from
 A revision is a fingerprint of the project's files as they are now: in a git
 repository, the committed tree plus uncommitted and untracked (not ignored) changes;
 elsewhere, every file's path, size and modification time. Notes under docs/learnings/
-are left out, so writing a lesson note never makes a review or check stale.
+and roadmap items under backlog/tasks/ are left out, so writing a note or ticking a
+verified criterion never makes a review, a check or a verification stale.
+
+With a plan (`start --plan`), done also needs a verification: someone who did not write
+the code checked each acceptance criterion on the current revision (`verify`).
 """
 from __future__ import annotations
 
@@ -43,7 +47,9 @@ MAX_HOOK_BLOCKS = 3                  # Stop-hook blocks per loop before it is de
 DEFAULT_MAX_CYCLES = 5               # cycles before `cycle` asks the agent to check in with the user
 CHECK_TIMEOUT = 1800                 # seconds for `check --run`
 LOG_TAIL = 4000                      # characters of check output kept in the log and the reply
-LESSON_PATHS = ("docs/learnings/",)  # lesson notes: left out of the revision fingerprint
+# Lesson notes and roadmap items: left out of the revision fingerprint, so writing a note or
+# ticking a verified criterion on the roadmap never makes a review, a check or a verification stale.
+LESSON_PATHS = ("docs/learnings/", "backlog/tasks/")
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv", ".tox",
              ".mypy_cache", ".pytest_cache", ".ruff_cache", "dist", "build", "target", ".next"}
 MAX_WALK_FILES = 50000               # non-git fingerprint stops counting files here
@@ -51,6 +57,7 @@ NOISE_SUFFIXES = (".pyc", ".pyo", ".class", ".o")
 STALE_HOURS = 12                     # the hook ignores a loop nobody touched for this long
 # The review piece's verdict words. Only the first two let work count as reviewed.
 REVIEW_VERDICTS = ("ready", "ready-with-fixes", "not-ready", "blocked")
+VERIFY_RESULTS = ("pass", "fail", "manual")
 COUNTING_VERDICTS = ("ready", "ready-with-fixes")
 SCRIPT = "loop.py"
 MAX_GOAL_SLUG = 24                   # characters of the goal kept in a loop's folder name
@@ -361,6 +368,21 @@ def gate(state: dict, rev: dict) -> dict:
                            f"run `{SCRIPT} check --run` again on {rev['head']}")
         elif check is None:
             missing.append(f"check: `{cmd}` has not run on revision {rev['head']}; run `{SCRIPT} check --run`")
+    criteria = state.get("criteria")
+    if criteria:
+        v = _last(state.get("verifications", []), rid)
+        if v is None:
+            older = state.get("verifications")
+            missing.append(
+                f"verification: the last one was on an older revision ({older[-1]['head']}); verify again on {rev['head']}"
+                if older else
+                f"verification: no one has checked the acceptance criteria on revision {rev['head']}; have a "
+                f"verifier who did not write the code check each one and record it with `{SCRIPT} verify`")
+        else:
+            failed = [k for k, kind in criteria.items() if kind == "auto" and v["results"].get(k, {}).get("status") != "pass"]
+            if failed:
+                missing.append(f"verification on revision {rev['head']}: {', '.join(failed)} did not pass; "
+                               "fix the code, then run the check, the review and the verification again")
     out = {"pass": not missing, "verified": not missing and not no_check, "missing": missing,
            "revision": rev["head"]}
     if no_check:
@@ -399,6 +421,7 @@ def cmd_start(args) -> None:
         (d / "checks").mkdir(parents=True, exist_ok=True)
     except OSError as e:
         sys.exit(f"cannot create the loop's state folder {d}: {e}")
+    criteria = _plan_criteria(args.plan) if args.plan else None
     rev = revision(project)
     session = args.session or _env_session()
     state = {
@@ -419,6 +442,9 @@ def cmd_start(args) -> None:
         "waiting": None,
         "lesson": None,
         "hook_blocks": 0,
+        "plan": str(Path(args.plan).resolve()) if args.plan else None,
+        "criteria": criteria,
+        "verifications": [],
         "status": "active",
         "finished_at": None,
     }
@@ -431,6 +457,82 @@ def cmd_start(args) -> None:
                                "this loop; pass --session <id> to name the owner")
     if args.no_check:
         out["unverified"] = "with no check, this loop can end as unverified at best, never as complete"
+    _out(out)
+
+
+def _plan_criteria(path: str) -> dict:
+    """Acceptance criteria of an approved plan, each `auto` or `manual`, read with plan.py."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plan" / "scripts"))
+    try:
+        import plan  # noqa: E402
+    finally:
+        sys.path.pop(0)
+    p = Path(path)
+    if not p.is_file():
+        sys.exit(f"no such plan file: {p}")
+    res = plan.check_text(p.read_text(encoding="utf-8"))
+    if res["status"] != "ok" or res["plan_status"] != "approved":
+        sys.exit(f"the plan is not approved (plan_status: {res['plan_status']}; problems: "
+                 f"{'; '.join(res['problems']) or 'none'}): send it back to `plan`")
+    return res["criteria"]
+
+
+def cmd_set_plan(args) -> None:
+    """Attach the plan `plan` approved after the loop started: its criteria must then be verified."""
+    d = _loop_dir(_project(args))
+    state = _load(d)
+    state["criteria"] = _plan_criteria(args.file)
+    state["plan"] = str(Path(args.file).resolve())
+    _save(d, state)
+    _out({"plan": state["plan"], "criteria": state["criteria"],
+          "note": "a verifier who did not write the code must check every criterion before the loop can finish"})
+
+
+def _parse_result(text: str) -> tuple:
+    m = re.match(r"^\s*(AC-\d+)\s*=\s*(\w+)\s*(?::\s*(.*))?$", text, re.DOTALL)
+    if not m or m.group(2).lower() not in VERIFY_RESULTS:
+        sys.exit(f"--result {text!r}: write AC-<n>=pass:<evidence>, AC-<n>=fail:<what failed> or AC-<n>=manual")
+    status, evidence = m.group(2).lower(), (m.group(3) or "").strip()
+    if status != "manual" and not evidence:
+        sys.exit(f"--result {text!r}: a pass or a fail needs its evidence after the colon (a command and its output, "
+                 "a screenshot, what was observed)")
+    return m.group(1), {"status": status, "evidence": evidence}
+
+
+def cmd_verify(args) -> None:
+    """Record that someone who did not write the code checked each acceptance criterion."""
+    project = _project(args)
+    d = _loop_dir(project)
+    state = _load(d)
+    authors = _split_targets(args.author)
+    for r in state["reviews"]:
+        authors += [a for a in r.get("author", []) if a not in authors]
+    if not authors:
+        sys.exit("--author is required: name every model that wrote the change, as agent/model")
+    norm = lambda t: " ".join(t.lower().split())  # noqa: E731
+    if norm(args.verifier) in {norm(a) for a in authors}:
+        sys.exit(f"the verifier ({args.verifier}) wrote the change: a verifier must not be an author. "
+                 "Run one through the `reviewers` role")
+    rev = revision(project)
+    _require_revision(args.revision, rev, project, "verification")
+    results = dict(_parse_result(r) for r in args.result or [])
+    criteria = state.get("criteria") or {}
+    missing = [k for k in criteria if k not in results]
+    if missing:
+        sys.exit(f"the verification leaves out {', '.join(missing)}: give a result for every acceptance criterion "
+                 "(AC-<n>=manual for one only a person can check)")
+    wrong = [k for k, kind in criteria.items() if kind == "manual" and results[k]["status"] == "pass"]
+    if wrong:
+        sys.exit(f"{', '.join(wrong)} have a manual check: record them as manual and list them for the person")
+    entry = {"revision": rev["id"], "head": rev["head"], "verifier": args.verifier, "authors": authors,
+             "results": results, "for": args.revision, "at": _now()}
+    state.setdefault("verifications", []).append(entry)
+    state["waiting"] = None
+    _save(d, state)
+    out = {"recorded": {k: v["status"] for k, v in results.items()}, "gate": gate(state, rev)}
+    manual = [k for k, v in results.items() if v["status"] == "manual"]
+    if manual:
+        out["for_the_person"] = manual
     _out(out)
 
 
@@ -564,6 +666,9 @@ def cmd_lesson(args) -> None:
     if args.pending:
         lesson = {"status": "pending", "what": args.pending}
     elif args.captured:
+        if args.form == "note":
+            sys.exit("lesson notes in docs/learnings/ were replaced by Engram: save the lesson with mem_save "
+                     "and record it with --captured engram:<id> --form memory")
         lesson = {"status": "captured", "where": args.captured, "form": args.form}
     else:
         lesson = {"status": "none", "why": args.none}
@@ -594,9 +699,20 @@ def _report(state: dict, rev: dict) -> dict:
         "verified": g["verified"],
         "missing": g["missing"],
         "lesson": _lesson_summary(state),
+        "verification": _verification_summary(state, rev),
         "pr": state.get("pr"),
         "hook_blocks": state.get("hook_blocks", 0),
     }
+
+
+def _verification_summary(state: dict, rev: dict):
+    if not state.get("criteria"):
+        return None
+    v = _last(state.get("verifications", []), rev["id"])
+    if v is None:
+        return "missing"
+    return {"verifier": v["verifier"], "results": {k: r["status"] for k, r in v["results"].items()},
+            "manual_for_the_person": [k for k, r in v["results"].items() if r["status"] == "manual"]}
 
 
 def _final_status(g: dict) -> str:
@@ -771,7 +887,20 @@ def main(argv=None) -> None:
     s.add_argument("--force", action="store_true", help="replace the active loop")
     s.add_argument("--session", help="the id of the session that owns the loop (default: found in "
                    + ", ".join(SESSION_ENV) + "); the Stop hook ignores other sessions")
+    s.add_argument("--plan", help="the approved plan file: its acceptance criteria must then be verified")
     s.set_defaults(fn=cmd_start)
+
+    s = sub.add_parser("set-plan", help="attach the approved plan once `plan` approved it")
+    s.add_argument("file", help="the plan file; plan.py check must print status ok and plan_status approved")
+    s.set_defaults(fn=cmd_set_plan)
+
+    s = sub.add_parser("verify", help="record that a verifier who did not write the code checked each criterion")
+    s.add_argument("--verifier", required=True, help="agent/model of the verifier (from the `reviewers` role)")
+    s.add_argument("--author", help="the model(s) that wrote the change, as agent/model, comma-separated")
+    s.add_argument("--result", action="append", help="AC-<n>=pass:<evidence>, AC-<n>=fail:<what failed> "
+                   "or AC-<n>=manual; one per criterion")
+    s.add_argument("--revision", help="the revision the verifier checked (from `status`)")
+    s.set_defaults(fn=cmd_verify)
 
     s = sub.add_parser("cycle", help="start the next cycle")
     s.add_argument("note", help="what this cycle sets out to do")
@@ -812,7 +941,8 @@ def main(argv=None) -> None:
     g.add_argument("--pending", metavar="WHAT", help="a lesson worth keeping, not written yet")
     g.add_argument("--captured", metavar="WHERE", help="the file that now holds it")
     g.add_argument("--none", metavar="WHY", help="nothing qualified as a lesson")
-    s.add_argument("--form", choices=("check", "standard", "note", "report"), help="with --captured")
+    s.add_argument("--form", choices=("check", "standard", "memory", "report", "note"),
+                   help="with --captured; `memory` is a lesson saved in Engram (engram:<id>)")
     s.set_defaults(fn=cmd_lesson)
 
     s = sub.add_parser("status", help="what done still lacks on the current revision")

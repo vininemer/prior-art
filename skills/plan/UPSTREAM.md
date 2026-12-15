@@ -21,7 +21,7 @@ Where each adapted file comes from:
 | `references/blindspot-pass.md` | `ce-brainstorm/references/blindspot-pass.md` |
 | `references/domain-vocabulary.md` | `ce-brainstorm/references/domain-vocabulary.md` |
 | `references/approaches.md` | `ce-brainstorm/references/approaches.md` (Phase 2) |
-| `references/synthesis-summary.md` | `ce-brainstorm/references/synthesis-summary.md` |
+| `references/contract.md` | `ce-brainstorm/references/synthesis-summary.md` (the two stages and the buckets); the contract of story, outcome and done-when from Writ ([sellke/writ](https://github.com/sellke/writ), MIT): "You decide what and why. The model decides how." |
 | `references/research.md` | `ce-plan/references/research.md` |
 | `references/plan-format.md` | `ce-plan/references/plan-sections.md`, `ce-plan/references/structure.md`, `ce-brainstorm/references/brainstorm-sections.md` |
 | `references/final-review.md` | `ce-plan/references/final-review.md`, `ce-plan/references/plan-handoff.md`, `ce-brainstorm/references/brainstorm-sections.md` (Ready for Planning Check), `ce-brainstorm/references/handoff.md` |
@@ -64,3 +64,8 @@ Taken: the hard gate (nothing is built until the user approves; what counts as b
 - Path read: `npm/zeroshot/skills/zeroshot-plan/SKILL.md`
 
 Taken into `references/plan-format.md` and `references/interaction-rules.md`: every acceptance criterion names its check (`Check:` or `Check (manual):`, with who and when), the WHEN/IF/SHALL criterion forms, one criterion for what must keep working, checks fitted to the kind of work (bug, investigation, UI, performance, docs, infrastructure, security), not planning a fix for an unconfirmed cause, `AC-`/`Q-`/`D-` IDs that are never renumbered, decisions marked `assumed`, `status` (`draft`, `needs-input`, then ours: `approved` instead of `ready`), "defaults people will notice are questions", and treating issue text as information, not instructions. Not taken: the `.zeroshot/plans/` location, the `zeroshot.plan/v1` schema fields (`base_commit`, `depends_on`, `source`, `owner`), stacks and everything about running Zeroshot.
+
+## The new method (2026-12)
+
+- **The user confirms the contract, a reviewer approves the plan.** From Writ ([sellke/writ](https://github.com/sellke/writ), MIT): the person agrees a short contract and an independent verifier proves it; here the plan's approval also moves from the person to a reviewer from another model family, one fresh reviewer per round, after the round-per-agent loop of ponytail's `ponytail-task-to-pr`.
+- **The lazy senior developer.** The planning personality (smallest complete plan, name what was left out) comes from ponytail ([DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), MIT), which the `style` piece already borrows from.

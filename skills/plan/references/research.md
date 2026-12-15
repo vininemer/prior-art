@@ -9,7 +9,7 @@ A short plan does not send subagents: read the files the request names and their
 A full plan gathers, in parallel when the host allows:
 
 - **Patterns**: how the project already does what this plan needs, with the files, modules and tests that implement it. Exact dependency or runtime versions only when the plan or an outside lookup depends on them.
-- **Learnings**: earlier notes on the same area (`docs/learnings/`, `docs/solutions/`, past plans), when the project keeps any.
+- **Learnings**: lessons in Engram on the same area (`mem_search` in this repository, and again with `scope: personal` and `all_projects: true`), and earlier notes (`docs/learnings/`, `docs/solutions/`, past plans) when the project keeps any.
 - **Behavior the decision depends on**: when a choice depends on how the system behaves today (what triggers what, what state changes, who owns it, how it fails), trace that path before fixing the choice. Label what you could not trace.
 - **Flows and edge cases**: for broad work, walk the user flows and list missing edge cases, state changes or handoff gaps. Keep only those that materially change the plan, and judge each one by the test in [plan-format.md](plan-format.md) ("Judge each concern").
 

@@ -18,10 +18,17 @@ What it does in each agent that is installed on this computer:
   T3 Code is installed, each role points at your own T3 instance ids (for example
   claudeAgent_2 when the first Claude instance is off).
 - The skills the learn piece has learned, copied again into each agent's skills folder.
+- Two tools, when missing: Backlog.md (the roadmap, through npm) and Engram (the memory, through
+  Go), then Engram's own setup for each agent that is installed. Memory stays on this computer:
+  no Engram cloud command runs.
+- The T3 workflow that runs after a merge (workflows/), copied into ~/.t3/workflows/ (or
+  T3CODE_WORKFLOWS) when T3 Code is installed. T3 runs it only with Labs > Workflows on.
 
 It changes nothing outside its own folder and its own marked block, so it keeps no backup:
 --undo removes exactly those, uninstalls the plugin, removes roles.md only if you never
-edited it, and removes the learned-skill copies (what learn keeps stays).
+edited it, removes the learned-skill copies (what learn keeps stays) and the workflow copy.
+It leaves Backlog.md and Engram installed: remove them with `npm rm -g backlog.md` and by
+deleting the engram binary from Go's bin folder.
 
 Stdlib only. Run with any Python 3.9+.
 """
@@ -253,9 +260,77 @@ def apply_t3_antigravity(home: Path, undo: bool = False, dry: bool = False) -> l
     return log
 
 
+# ---------------------------------------------------------------- tools
+
+ENGRAM = "github.com/Gentleman-Programming/engram/v3/cmd/engram@latest"
+ENGRAM_SETUPS = (("claude", "claude-code"), ("codex", "codex"), ("agy", "antigravity-cli"))
+
+
+def engram_bin() -> Path:
+    """Where `go install` puts Engram, which is often not on the PATH."""
+    gobin = os.environ.get("GOBIN") or str(Path(os.environ.get("GOPATH") or Path.home() / "go") / "bin")
+    return Path(gobin) / ("engram.exe" if os.name == "nt" else "engram")
+
+
+def engram_path() -> str | None:
+    found = shutil.which("engram")
+    if found:
+        return found
+    return str(engram_bin()) if engram_bin().is_file() else None
+
+
+def tool_commands() -> tuple[list[list[str]], list[str]]:
+    """Commands that install the missing tools and set Engram up for each agent, and notes for
+    what cannot be done here. Engram's setup fails when its agent is missing, so only installed
+    agents get one."""
+    cmds: list[list[str]] = []
+    notes: list[str] = []
+    if not shutil.which("backlog"):
+        if shutil.which("npm"):
+            cmds.append(["npm", "i", "-g", "backlog.md"])
+        else:
+            notes.append("Backlog.md needs Node (npm); without it, init leaves the roadmap check failing")
+    engram = engram_path()
+    if not engram:
+        if shutil.which("go"):
+            cmds.append(["go", "install", ENGRAM])
+            engram = str(engram_bin())
+        else:
+            notes.append("Engram needs Go; without it, lessons have no memory to go to")
+    if engram:
+        cmds += [[engram, "setup", target] for agent, target in ENGRAM_SETUPS if shutil.which(agent)]
+    return cmds, notes
+
+
+def workflows_dir(home: Path) -> Path | None:
+    env = os.environ.get("T3CODE_WORKFLOWS")
+    if env:
+        return Path(env)
+    return home / ".t3" / "workflows" if (home / ".t3").is_dir() else None
+
+
+def apply_workflows(home: Path, undo: bool = False, dry: bool = False) -> list[str]:
+    """Copy workflows/*.ts into T3's workflows folder; undo removes those copies."""
+    log: list[str] = []
+    dest = workflows_dir(home)
+    if dest is None:
+        return log
+    for src in sorted((ROOT / "workflows").glob("*.ts")):
+        target = dest / src.name
+        if undo:
+            _delete(target, dry, log)
+        else:
+            _write(target, src.read_text(encoding="utf-8"), dry, log)
+    return log
+
+
 def run(cmd: list[str]) -> bool:
     exe = shutil.which(cmd[0]) or cmd[0]
-    p = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        p = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError as e:  # e.g. engram missing after a failed `go install`
+        print(f"  ERR {' '.join(cmd)}  {e}")
+        return False
     last = (p.stdout.strip() or p.stderr.strip()).splitlines()[-1:] or [""]
     print(f"  {'ok ' if p.returncode == 0 else 'ERR'} {' '.join(cmd)}  {last[0][:160]}")
     return p.returncode == 0
@@ -311,6 +386,24 @@ def main(argv=None) -> int:
     if not args.undo:
         print(f"  T3 instances that are on: {', '.join(sorted(i for ids in instances.values() for i in ids)) or 'none found'}")
         print("  To check each model against what your T3 can run, ask orchestrate to set up roles.md.")
+
+    if not args.undo:
+        print("tools:")
+        cmds, notes = tool_commands()
+        for cmd in cmds:
+            if args.dry_run:
+                print(f"  would run: {' '.join(cmd)}")
+            elif not run(cmd):
+                ok = False
+        for line in notes or ([] if cmds else ["Backlog.md and Engram are installed"]):
+            print(f"  {line}")
+
+    print("T3 workflows:")
+    log = apply_workflows(Path.home(), undo=args.undo, dry=args.dry_run)
+    for line in log or ["T3 Code is not installed" if workflows_dir(Path.home()) is None else "already up to date"]:
+        print(f"  {'would ' if args.dry_run and log else ''}{line}")
+    if not args.undo and workflows_dir(Path.home()) is not None:
+        print("  T3 runs them only with Settings > Labs > Workflows on.")
 
     print("learned skills:")
     log = apply_learned(undo=args.undo, dry=args.dry_run)
