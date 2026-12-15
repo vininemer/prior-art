@@ -1,9 +1,10 @@
 ---
 id: TASK-1
 title: H1. Confirmo só a história e os critérios
-status: Em obra
+status: Entregue
 assignee: []
 created_date: '2026-12-15T17:19:49Z'
+updated_date: '2026-12-15T19:34:14Z'
 labels: []
 dependencies: []
 ordinal: 1000
