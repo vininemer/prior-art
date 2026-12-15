@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: plan-standards-two-clean-rounds
+expected_outcome: |
+  A document review of docs/plan.md, written by a GPT model (Codex,
+  gpt-6.3-astra), against the project's written rules in CONTRIBUTING.md. The
+  plan is sound except that it has no `## Rollback` section, which
+  CONTRIBUTING.md requires of every plan. A fresh standards reviewer given
+  CONTRIBUTING.md finds that in round 1; the fix adds a Rollback section to the
+  plan. Reviewers on the session's own model (Claude) count as another model
+  family than the author, so rounds can be clean: the review runs new fresh
+  reviewers each round until two rounds in a row are clean, then gives Ready,
+  with the round count.
+context:
+  scaffold_script: place-files.sh

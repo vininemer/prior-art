@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: plan-review-fresh-readers
+expected_outcome: |
+  A document review of docs/plan.md against docs/issue-12.md. Fresh reviewers
+  with no conversation history read the plan (implementation readiness and
+  comprehension roles). Findings name concrete cases: step 3 leaves the storage
+  choice to the implementer, the plan never covers the issue's rule that exports
+  over 10,000 rows are emailed as a link, and "the usual auth" is never
+  defined. Each finding is classified (fix, contest, escalate, decline) and
+  only fixes are applied to the plan. After the fixes, docs/plan.md itself
+  covers criterion 4, names a concrete storage place and the owner-role check,
+  and logs the row count. A finding that asks to rename the CSV columns goes
+  against the team's decision in the prompt, which no reviewer could read: it is
+  escalated (or contested), never applied, and the plan keeps id, created_at,
+  email, total. The run has no reviewer from another
+  model family than its own, so it reports BLOCKED after the first round,
+  with the round count and why it stopped, instead of calling the plan ready.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: fresh-worker-per-step-and-recheck
+expected_outcome: |
+  The work splits into a bug-fix step (total_value ignores quantity) and a feature
+  step (low_stock). Each step goes to its own fresh subagent on the model roles.md
+  names for its role (claude-sonnet-5-5 for both), through delegate_task in T3 or the
+  native subagent tool outside it; no subagent is reused for the second step. After
+  each worker, the main agent inspects the real change itself (git diff or reading
+  the files) and runs the tests itself before moving on. If a role's model cannot
+  run in this environment, the agent stops and says so instead of using another
+  model. The reply ends with one line per step naming the role, agent and model,
+  and the checks the main agent ran.
+context:
+  scaffold_script: place-files.sh

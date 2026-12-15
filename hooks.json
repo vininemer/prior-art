@@ -6,6 +6,18 @@
         "command": "python3 hooks/stop.py || python hooks/stop.py",
         "timeout": 30
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 skills/learn/scripts/learn.py hook || python skills/learn/scripts/learn.py hook",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

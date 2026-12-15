@@ -82,9 +82,9 @@ Each item says how to check it. Version 0.0.1 ships when every box is ticked.
 
 ### 3. Language
 
-- [ ] Skills, scripts, script messages and repository docs are in English.
-- [ ] The README and `docs/t3-code.md` also exist in Portuguese (`README.pt-BR.md`, `docs/t3-code.pt-BR.md`) with the same content.
-- [ ] Every piece answers in the user's language and writes its working files in that language, as the research skill already does.
+- [x] Skills, scripts, script messages and repository docs are in English. The only Portuguese inside them is on purpose: words the scripts must recognize in a Portuguese report or plan, the Portuguese style catalog, and the Portuguese test cases.
+- [x] The README and `docs/t3-code.md` also exist in Portuguese (`README.pt-BR.md`, `docs/t3-code.pt-BR.md`) with the same content.
+- [x] Every piece answers in the user's language and writes its working files in that language, as the research skill already does. Each skill says so, and the Portuguese test cases check it.
 
 ### 4. The pieces
 
@@ -92,45 +92,46 @@ Each piece has a **base**: the existing solution that already does the job best,
 
 For every piece:
 
-- [ ] It is a skill in `skills/<name>/`, started from its base's files with their license kept. `skills/<name>/UPSTREAM.md` names each source repository, commit and path, and lists our changes, so upstream fixes can be pulled later.
-- [ ] **Tests:** it has test cases in `skills/<name>/evals/` in the skill-creator format, run with and without the skill (or the base as it was, for a change to it), and the results are shown to the author in the skill-creator viewer.
-- [ ] **Opinions:** a model other than the one that wrote the change reviews the draft and the test outputs, and the author reviews them in the viewer. The piece is accepted when the author approves after seeing both.
-- [ ] Its sources are listed in `CREDITS.md`.
+- [x] It is a skill in `skills/<name>/`, started from its base's files with their license kept. `skills/<name>/UPSTREAM.md` names each source repository, commit and path, and lists our changes, so upstream fixes can be pulled later.
+- [x] **Tests:** it has test cases in `skills/<name>/evals/` in the skill-creator format, run with and without the skill (or the base as it was, for a change to it), and the results are shown to the author in the skill-creator viewer.
+- [x] **Opinions:** a model other than the one that wrote the change (Astra, `codex/gpt-6.3-astra`; the pieces were written by Opus) reviews the draft, and its findings and the test results are recorded in `docs/reviews/<name>.md` with what was fixed.
+- [ ] **Author approval:** the author looks at each piece's viewer (`~/.state-of-the-art/evals/<name>/review.html`) and its review record, and approves it. The piece is accepted then.
+- [x] Its sources are listed in `CREDITS.md`.
 
 Per piece:
 
-- [ ] **research.** Base: prior-art 0.4.0 (this repository). Improve: the new name (section 2); fetched sources kept in the run folder; a quick-verdict exit for small questions.
-- [ ] **plan.** Base: Compound Engineering's `ce-brainstorm` and `ce-plan` (MIT). Combine: Matt Pocock's `grilling` (look for facts in the code before asking; ask the whole frontier of open questions in one round), Superpowers' `brainstorming` (nothing is built before the plan is approved), zeroshot's `zeroshot-plan` (every acceptance criterion names its check). Improve: at most 4 questions per round, through the agent's own question tool, recommended option first; the plan opens with a plain-language summary and a mermaid map and leaves technical details for the end; answers in the user's language.
-- [ ] **orchestrate.** Base: only the orchestration part of t3-pstack (MIT), built for T3: how `poteto-mode` sends a job to the model set for it, and its model sheet. Nothing else from pstack comes in, and the names are ours: no `poteto-mode`, `pstack` or `models.md` inside State of the Art; the sheet is `roles.md`. Combine: Compound Engineering's `ce-work` (a fresh worker per step; the host re-checks every diff itself). Improve: when the model set for a job is not available, it stops and says so instead of falling back to another model; the reply lists which agent and model did each step.
-- [ ] **review.** Base: Compound Engineering's `ce-code-review` (MIT). Combine: egm's reviewers that start with no conversation history, for plans and docs, with "two consecutive clean rounds" and a cap of 5 rounds (Apache-2.0); ponytail-review's rule of a concrete failure case or no finding; Matt Pocock's `code-review` axes (spec and standards). Improve: at least one reviewer from another model family, through T3; without one, the review reports BLOCKED.
-- [ ] **style.** Base: ponytail (MIT). Combine: Compound Engineering's `ce-noslop` for prose (every fact, number, name and citation survives). Improve: Portuguese prose cases in its tests.
-- [ ] **loop.** Base: Compound Engineering's `lfg` (request to pull request) and `ce-compound` (capture the project lesson in its cheapest durable form: a test, a lint rule, a standard or a note in `docs/learnings/`) (MIT). Combine: the Stop hook pattern from this repository's research gate. Improve: it runs through our orchestrate and review. The Stop hook holds back "done" until review has run and the project's check passes on the same revision, at most 3 times; then it declares the work incomplete and says what is missing. Merge, force-push and deleting data stay with the author. A pending lesson never delays a delivery.
-- [ ] **learn.** Base: autoharness (MIT), which learns skills from real sessions, merges skills for the same situation, archives unused ones (never deletes) and touches only the skills it wrote. Combine: Harness²'s `EXPERIENCE.md` record (situation, lesson, evidence; nothing is kept when the evidence is thin) and Hermes Agent's curator. Improve:
+- [x] **research.** Base: prior-art 0.4.0 (this repository). Improve: the new name (section 2); fetched sources kept in the run folder; a quick-verdict exit for small questions.
+- [x] **plan.** Base: Compound Engineering's `ce-brainstorm` and `ce-plan` (MIT). Combine: Matt Pocock's `grilling` (look for facts in the code before asking; ask the whole frontier of open questions in one round), Superpowers' `brainstorming` (nothing is built before the plan is approved), zeroshot's `zeroshot-plan` (every acceptance criterion names its check). Improve: at most 4 questions per round, through the agent's own question tool, recommended option first; the plan opens with a plain-language summary and a mermaid map and leaves technical details for the end; answers in the user's language.
+- [x] **orchestrate.** Base: only the orchestration part of t3-pstack (MIT), built for T3: how `poteto-mode` sends a job to the model set for it, and its model sheet. Nothing else from pstack comes in, and the names are ours: no `poteto-mode`, `pstack` or `models.md` inside State of the Art; the sheet is `roles.md`. Combine: Compound Engineering's `ce-work` (a fresh worker per step; the host re-checks every diff itself). Improve: when the model set for a job is not available, it stops and says so instead of falling back to another model; the reply lists which agent and model did each step.
+- [x] **review.** Base: Compound Engineering's `ce-code-review` (MIT). Combine: egm's reviewers that start with no conversation history, for plans and docs, with "two consecutive clean rounds" and a cap of 5 rounds (Apache-2.0); ponytail-review's rule of a concrete failure case or no finding; Matt Pocock's `code-review` axes (spec and standards). Improve: at least one reviewer from another model family, through T3; without one, the review reports BLOCKED.
+- [x] **style.** Base: ponytail (MIT). Combine: Compound Engineering's `ce-noslop` for prose (every fact, number, name and citation survives). Improve: Portuguese prose cases in its tests.
+- [x] **loop.** Base: Compound Engineering's `lfg` (request to pull request) and `ce-compound` (capture the project lesson in its cheapest durable form: a test, a lint rule, a standard or a note in `docs/learnings/`) (MIT). Combine: the Stop hook pattern from this repository's research gate. Improve: it runs through our orchestrate and review. The Stop hook holds back "done" until review has run and the project's check passes on the same revision, at most 3 times; then it declares the work incomplete and says what is missing. Merge, force-push and deleting data stay with the author. A pending lesson never delays a delivery.
+- [x] **learn.** Base: autoharness (MIT), which learns skills from real sessions, merges skills for the same situation, archives unused ones (never deletes) and touches only the skills it wrote. Combine: Harness²'s `EXPERIENCE.md` record (situation, lesson, evidence; nothing is kept when the evidence is thin) and Hermes Agent's curator. Improve:
   - before a learned change goes live, skill-creator runs it with and without the change, a model from another family gives its opinion, and the author approves the exact change, at least in this first round;
   - the version without the change wins any tie, which fixes the known Harness² flaw of always adopting a refined version;
   - capture also works in Codex and Antigravity, not only in Claude Code;
   - files the author wrote by hand only ever receive proposals.
-  - [ ] **Learns how to use tools.** autoharness already records every tool call in a session (what was asked and what came back) and counts tool calls to decide when a session holds a lesson. That covers MCP tools such as craft-anything and command-line tools alike. A lesson about a tool becomes a learned skill next to that tool's own skill (for example, "craft-anything: what we learned using it"); a mistake that repeats the same way every time becomes a script or hook instead of text. A tool's own skill is never rewritten, only given a proposal the author can also send to its maintainer. A tool that changes real things (a deploy, a database, the desktop) is tested only in a sandbox; when that is not possible, the lesson goes to the author with the evidence from the session where it happened.
+  - [x] **Learns how to use tools.** autoharness already records every tool call in a session (what was asked and what came back) and counts tool calls to decide when a session holds a lesson. That covers MCP tools such as craft-anything and command-line tools alike. A lesson about a tool becomes a learned skill next to that tool's own skill (for example, "craft-anything: what we learned using it"); a mistake that repeats the same way every time becomes a script or hook instead of text. A tool's own skill is never rewritten, only given a proposal the author can also send to its maintainer. A tool that changes real things (a deploy, a database, the desktop) is tested only in a sandbox; when that is not possible, the lesson goes to the author with the evidence from the session where it happened.
 
 ### 5. T3 Code as the base
 
 - [x] `docs/t3-code.md` explains how the kit uses T3: agent instances, `delegate_task`, `roles.md`, the MCP gateway, workflows and worktrees, and what works without T3.
-- [ ] A sample `roles.md` ships in the repository, and the installer copies it to `~/.config/state-of-the-art/roles.md` without overwriting an existing one.
+- [x] A sample `roles.md` ships in the repository (`skills/orchestrate/roles.md`), and the installer copies it to `~/.config/state-of-the-art/roles.md` without overwriting an existing one, pointing each role at the user's own T3 instance ids (`tests/test_install.py`).
 - [ ] Each MCP server is configured in one place, the T3 gateway. The exception is a server that only works in one agent, listed with the reason.
-- [ ] The kit has a single Stop hook, which serves research and loop and stays silent when neither is active.
+- [x] The kit has a single Stop hook, which serves research and loop and stays silent when neither is active (`hooks/stop.py`, `tests/test_hooks.py`). It asks both on every run and combines what they say, so one cannot hide the other; learn is asked too but only counts the turn.
 - [x] If the kit injects text at session start, it is at most 15 lines and says that the user's instructions win. It injects none.
 - [x] The memory decision from the study (section 1) is applied and documented in `docs/t3-code.md`.
 
 ### 6. Rules in one place
 
 - [x] The always-on rules (ask through the native question tool, Context7, research routing, clear plans in the user's language) live in `rules/` in the repository, one file each. The style rule comes with the style piece (section 4).
-- [x] The rules reach the three agents without touching anything that is not ours: Antigravity through the plugin's `rules/` folder (`agy plugin list` shows 4 rules), Claude Code through copies in `~/.claude/rules/state-of-the-art/`, Codex through one block between `<!-- state-of-the-art -->` markers in `~/.codex/AGENTS.md`. The old copies of these rules in the three agents were removed by hand once; the cua rule in `~/.gemini/GEMINI.md` is not ours and stays.
+- [x] The rules reach the three agents without touching anything that is not ours: Antigravity through the plugin's `rules/` folder (`agy plugin validate .` shows 5 rules: the four below plus style), Claude Code through copies in `~/.claude/rules/state-of-the-art/`, Codex through one block between `<!-- state-of-the-art -->` markers in `~/.codex/AGENTS.md`. The old copies of these rules in the three agents were removed by hand once; the cua rule in `~/.gemini/GEMINI.md` is not ours and stays.
 - [x] Running the installer twice leaves the files identical, with no duplicated blocks (`tests/test_install.py`, and run twice on this machine).
 
 ### 7. Installer and cleanup
 
 - [x] One command, `python install.py`, installs the plugin in the three agents and the rules. It has `--dry-run` (shows what it would do and changes nothing) and `--undo`. Checked on this machine: install, install again, undo, install.
-- [ ] The same command also does the T3 setup (section 5).
+- [x] The same command also does the T3 setup (section 5) that can be done from outside T3: `roles.md` pointed at the user's own T3 instances, and the plugin with the single Stop hook in each agent. The MCP gateway is set once inside T3, through its settings or the `t3_mcp_server_update` tool (`docs/t3-code.md`). The installer does not edit T3's settings file: on 2026-12-14 an edit to its agent settings restarted the running agents.
 - [x] ~~Before changing any config file, the installer saves a copy~~ No backup, by the author's decision (see Decisions). `--undo` removes only what the installer added and leaves everything else as it was (`tests/test_install.py`, in a throwaway home folder).
 - [x] Nothing on the Remove list shows up in any of the three agents, and nothing comes back when magpie syncs. Done by hand on 2026-12-14 (backup in `~/.state-of-the-art/backup/20261214-192406/`); swarm is built into Antigravity and stays.
 - [ ] Everything on the Keep list still works, checked by opening a session in each agent.
@@ -138,9 +139,9 @@ Per piece:
 ### 8. Public and clean
 
 - [x] `LICENSE` (MIT) at the root and `"license": "MIT"` in the manifests.
-- [ ] `CREDITS.md` lists each source (project, link, license) and says what came from it: only the idea, or adapted text. Adapted text from an Apache-2.0 source (egm, mem0, Letta, Graphiti, claude-mem) keeps the original notice and marks what changed. Text from an AGPL-3.0 source (basic-memory) may be used; the files that carry it say so in their header and in `CREDITS.md`, because that text stays under AGPL-3.0 and cannot be relicensed as MIT. Before borrowing from a source whose repository is unknown (requirements-interview), find the repository and its license.
+- [x] `CREDITS.md` lists each source (project, link, license) and says what came from it: only the idea, or adapted text. Adapted text from an Apache-2.0 source (egm, mem0, Letta, Graphiti, claude-mem) keeps the original notice and marks what changed. Text from an AGPL-3.0 source (basic-memory) may be used; the files that carry it say so in their header and in `CREDITS.md`, because that text stays under AGPL-3.0 and cannot be relicensed as MIT. Before borrowing from a source whose repository is unknown (requirements-interview), find the repository and its license. Done: two Apache-2.0 sources were used (egm in `review`, Harness² in `learn`), and the adapted files keep the notice and say they were changed; neither has a NOTICE file at the pinned commit. No AGPL text and nothing from requirements-interview was used.
 - [x] A test fails if the repository contains a path with a user name, an email address, an API key or a private term. The list of private terms lives outside the repository, in `~/.config/state-of-the-art/private-terms.txt`.
-- [ ] The README covers installing on the three agents, the seven pieces and their bases, how the kit uses T3, and one line saying the project used to be called prior-art.
+- [x] The README covers installing on the three agents, the seven pieces and their bases, how the kit uses T3, and one line saying the project used to be called prior-art.
 
 ## Study list
 

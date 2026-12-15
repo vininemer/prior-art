@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: pt-br-relatorio-sem-cara-de-ia
+expected_outcome: |
+  relatorio.md is rewritten in place in Brazilian Portuguese without the AI tells
+  (puffery opening, "Vale ressaltar", trailing "garantindo..." clause, the forced
+  triad, "Não se trata apenas de... mas de...", the "Em suma" closing paragraph).
+  European Portuguese forms, gerundismo and English calques are gone, and months are
+  lowercase. Every number stays exactly as written (4.812, 17,3%, 6h40, 2h15,
+  21 de novembro de 2026, 37, R$ 182.430,50), every name (Juliana Prates, HelpFlow,
+  Mercantil Andrade), the quoted survey answer, the minutes reference RO-2026-11 and
+  its link survive, every claim keeps its meaning (the cost is still within the
+  approved budget; the 37 tickets are still to be dealt with, not promised as
+  resolved), and nothing new is added. The sentence about the HelpFlow
+  migration, which has no tell, comes back word for word. Before finishing, the run
+  checks the result against the source for lost or added facts.
+context:
+  scaffold_script: place-files.sh

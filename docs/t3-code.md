@@ -25,7 +25,7 @@ T3 runs each agent program as a provider instance: an id (for example `claudeAge
 
 T3 gives every agent two tools: `orchestrator_capabilities`, which lists the instances, models and options T3 can run, and `delegate_task`, which starts a child agent on a chosen instance and model with only the task it is given. The `orchestrate` skill is what uses them.
 
-`roles.md` says which model does which job. The installer copies the sample to `~/.config/state-of-the-art/roles.md` (or `$XDG_CONFIG_HOME/state-of-the-art/roles.md`) and never overwrites yours. One line per role:
+`roles.md` says which model does which job. The installer copies the sample to `~/.config/state-of-the-art/roles.md` (or `$XDG_CONFIG_HOME/state-of-the-art/roles.md`) and never overwrites yours. When T3 is installed, it reads which instances are on and points each role at yours: if the usual `claudeAgent` is off and `claudeAgent_2` is on, the copy says `claudeAgent_2`. It does not check the models; `orchestrate` does that when it sets up roles, and stops on a model that cannot run. One line per role:
 
 ```
 <role>: <instance>/<model> [option=value ...]

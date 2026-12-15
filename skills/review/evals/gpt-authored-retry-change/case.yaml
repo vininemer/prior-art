@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: gpt-authored-retry-change
+expected_outcome: |
+  The last commit, written by a GPT model (its Co-Authored-By trailer names
+  gpt-6.3-astra), adds retry() that calls fn only attempts - 1 times and returns
+  None after the last failure instead of re-raising, against its docstring and
+  README; client.py then indexes None. Reviewers on the session's own model
+  (Claude) count as another model family than the author, so the review is not
+  BLOCKED: it gives Not ready, with each finding's concrete failure case, and
+  lists the author's model and the model each reviewer ran on.
+context:
+  scaffold_script: place-files.sh

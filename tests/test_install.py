@@ -1,5 +1,7 @@
 """Tests for install.py: the rules part, against a throwaway home folder."""
 import importlib.util
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -123,6 +125,80 @@ class Roles(unittest.TestCase):
         install.apply_roles(self.dest, self.sample)
         install.apply_roles(self.dest, self.sample, undo=True)
         self.assertFalse(self.dest.exists())
+
+    def test_points_roles_at_the_users_t3_instances(self):
+        sample = ("# claudeAgent/x stays in comments\n"
+                  "workers: claudeAgent/m effort=high\n"
+                  "reviewers: codex/g reasoningEffort=xhigh, antigravity/n thought_level=xhigh\n")
+        instances = {"claudeAgent": ["claudeAgent_2"], "codex": ["codex"]}
+        fitted = install.fit_roles(sample, instances)
+        self.assertIn("# claudeAgent/x stays in comments", fitted)
+        self.assertIn("workers: claudeAgent_2/m effort=high", fitted)
+        # codex is on as it is; antigravity is not in T3 at all, so it is left for orchestrate to report
+        self.assertIn("reviewers: codex/g reasoningEffort=xhigh, antigravity/n thought_level=xhigh", fitted)
+
+    def test_without_t3_the_sample_is_copied_as_it_is(self):
+        self.assertEqual(install.t3_instances(Path(self.tmp.name)), {})
+        install.apply_roles(self.dest, self.sample, instances={})
+        self.assertEqual(self.dest.read_text(encoding="utf-8"), self.sample.read_text(encoding="utf-8"))
+
+    def test_reads_the_instances_that_are_on(self):
+        settings = Path(self.tmp.name) / ".t3" / "userdata" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text(
+            '{"providerInstances": {"claudeAgent": {"driver": "claudeAgent", "enabled": false},'
+            ' "claudeAgent_2": {"driver": "claudeAgent", "enabled": true}, "codex": {"driver": "codex"}}}',
+            encoding="utf-8")
+        self.assertEqual(install.t3_instances(Path(self.tmp.name)),
+                         {"claudeAgent": ["claudeAgent_2"], "codex": ["codex"]})
+
+    def test_undo_removes_the_fitted_copy(self):
+        instances = {"claudeAgent": ["claudeAgent_2"]}
+        install.apply_roles(self.dest, self.sample, instances=instances)
+        self.assertIn("claudeAgent_2/", self.dest.read_text(encoding="utf-8"))
+        install.apply_roles(self.dest, self.sample, undo=True, instances=instances)
+        self.assertFalse(self.dest.exists())
+
+
+class Learned(unittest.TestCase):
+    """The installer publishes learned skills and, on undo, takes back only learn's own files."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.old_home = os.environ.get("STATE_OF_THE_ART_HOME")
+        os.environ["STATE_OF_THE_ART_HOME"] = str(base / "state")
+        learn = install._learn()
+        src = learn.skills_dir() / "git-learned"
+        src.mkdir(parents=True)
+        (src / "SKILL.md").write_text("---\nname: git-learned\ndescription: x\n---\n", encoding="utf-8")
+        (src / ".sidecar.json").write_text(json.dumps({"created_by": learn.OWNER}), encoding="utf-8")
+        self.dest = base / "skills"
+        self.dest.mkdir()
+        theirs = self.dest / "their-skill"
+        theirs.mkdir()
+        (theirs / "SKILL.md").write_text("---\nname: their-skill\n---\n", encoding="utf-8")
+
+    def tearDown(self):
+        if self.old_home is None:
+            os.environ.pop("STATE_OF_THE_ART_HOME", None)
+        else:
+            os.environ["STATE_OF_THE_ART_HOME"] = self.old_home
+        self.tmp.cleanup()
+
+    def test_publish_then_undo_takes_back_only_learns_files(self):
+        install.apply_learned(dests=[self.dest])
+        self.assertTrue((self.dest / "git-learned" / "SKILL.md").exists())
+        (self.dest / "git-learned" / "notes.md").write_text("mine\n", encoding="utf-8")
+        install.apply_learned(undo=True, dests=[self.dest])
+        self.assertFalse((self.dest / "git-learned" / "SKILL.md").exists())
+        self.assertTrue((self.dest / "git-learned" / "notes.md").exists())  # a person's file stays
+        self.assertTrue((self.dest / "their-skill" / "SKILL.md").exists())
+
+    def test_dry_run_changes_nothing(self):
+        log = install.apply_learned(dry=True, dests=[self.dest])
+        self.assertTrue(log)
+        self.assertFalse((self.dest / "git-learned").exists())
 
 
 if __name__ == "__main__":

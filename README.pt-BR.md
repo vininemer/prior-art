@@ -120,6 +120,7 @@ As regras fixas ficam em `rules/`, uma por arquivo, e chegam a todos os agentes 
 | `context7` | Buscar a documentação atual de bibliotecas pelo Context7 (texto do Context7, MIT) |
 | `research-routing` | Escolher uma ferramenta de pesquisa por consulta: Context7, DeepWiki, Tavily ou Exa |
 | `clear-plans` | Alinhar o objetivo antes; palavras simples na língua do usuário, um mapa pequeno, detalhes técnicos no fim |
+| `style` | A menor mudança completa, respostas que se entendem numa leitura, reescritas que mantêm todos os fatos (da peça `style`) |
 
 | Agente | Para onde vão as regras |
 |---|---|
@@ -131,6 +132,10 @@ Para mudar uma regra, edite em `rules/` e rode `python install.py` de novo.
 
 ## Uso
 
+Peça normalmente, em qualquer língua; cada peça responde na sua. No Claude Code, cada peça também roda como `/state-of-the-art:<peça>`.
+
+### research (pesquisa)
+
 Peça normalmente, por exemplo: "quero um sistema de notificações com retry; veja como outros fazem antes da gente construir". Ou chame `/state-of-the-art:research <tema>`. Para o modo profundo, diga "pesquisa profunda".
 
 A resposta vem no chat. Os arquivos de trabalho (`brief.md`, `candidates.md`, `report.md`, `sources/` e `run.json`) ficam fora do projeto, em `~/.state-of-the-art/runs/<projeto>/<slug>/` (ou na pasta da variável `STATE_OF_THE_ART_HOME`), para a pesquisa não deixar arquivos no seu repositório. Se quiser guardar a pesquisa no projeto, peça: o agente usa `--root .` e os arquivos vão para `research/<slug>/`.
@@ -138,6 +143,30 @@ A resposta vem no chat. Os arquivos de trabalho (`brief.md`, `candidates.md`, `r
 Quando o pedido cita uma ferramenta e um lugar ("algo como o pstack, mas dentro do T3"), a skill procura primeiro as versões dessa ferramenta para esse lugar (forks, ports, adaptações e o equivalente do próprio lugar) e só depois a categoria geral.
 
 A skill responde na língua em que você escreve.
+
+### plan (planejar)
+
+"Vamos planejar a exportação do relatório mensal" ou "vamos pensar em como adicionar lembretes". Ela lê o código antes de perguntar, faz as perguntas em aberto em rodadas pela ferramenta de perguntas do agente (opção recomendada primeiro), compara caminhos e escreve um plano que abre em palavras simples com um mapa pequeno, dá a cada critério de aceite a sua verificação e deixa os detalhes técnicos para o fim. Nada é construído antes da sua aprovação, que fica escrita no plano como `status: approved`. Os planos ficam fora do projeto, em `~/.state-of-the-art/plans/<projeto>/`, a não ser que você peça `docs/plans/`.
+
+### orchestrate (distribuir o trabalho)
+
+"Divide isso entre os modelos do roles.md", ou qualquer pedido com várias etapas. Cada etapa vai para um agente novo, no modelo que o [`roles.md`](skills/orchestrate/roles.md) indica para aquele tipo de trabalho (feature, refactoring, bug-fix, perf-issue, judgment and prose, workers, reviewers), e o agente principal confere cada resultado ele mesmo. Quando o modelo de um papel não pode rodar, ele para e pergunta em vez de usar outro modelo. A resposta termina dizendo quem fez cada etapa. "Configura o roles.md" detecta o que o seu T3 roda e propõe o arquivo.
+
+### review (revisar)
+
+"Revisa minhas mudanças não commitadas", "revisa o último commit" ou "revisa este plano". Revisores novos, sem o histórico da conversa, pelo menos um de outra família de modelo que não a do autor (pelo papel `reviewers`), e cada apontamento vem com um caso concreto de falha. O veredito é Ready, Ready with fixes, Not ready ou BLOCKED; BLOCKED quer dizer que nenhum revisor de outra família pôde rodar. Os registros ficam em `~/.state-of-the-art/reviews/<projeto>/`.
+
+### style (estilo)
+
+Sempre ligada, pela regra `style`: a menor mudança completa, respostas que se entendem numa leitura, reescritas que mantêm todos os fatos. Peça "tira a cara de IA deste texto" para limpar um texto (ou só apontar os problemas, sem reescrever). Níveis: `lite`, `full` (padrão), `ultra`; "stop style" desliga na sessão.
+
+### loop (ciclo de trabalho)
+
+"Faz tudo até o PR" ou "continua até funcionar". Planejar, fazer, revisar e tirar a lição, ciclo após ciclo (ou uma passada só, no modo `pr`). O gancho de parada segura o "pronto" até uma revisão e a checagem do próprio projeto passarem na mesma revisão do código, no máximo 3 vezes; depois disso ele diz que o trabalho está incompleto e o que falta. Merge, force-push e apagar dados ficam com você. As lições vão para `docs/learnings/` na forma durável mais barata, e uma lição pendente nunca atrasa uma entrega.
+
+### learn (aprender)
+
+Aprende com sessões reais, ferramentas incluídas. Ganchos em cada agente anotam cada chamada de ferramenta numa linha curta, sem segredos; nada é aprendido em segundo plano. Peça "aprende com as últimas sessões" (ou `/state-of-the-art:learn`) e o agente revê o que ficou marcado: uma lição só fica com uma citação da sessão como prova, um erro que se repete do mesmo jeito vira um script ou uma sugestão de gancho, e uma lição sobre uma ferramenta vira uma skill `<ferramenta>-learned` ao lado da skill da própria ferramenta, que nunca é reescrita. Uma mudança aprendida só entra depois de ganhar um teste com e sem ela, de um modelo de outra família concordar e de você aprovar exatamente aquela mudança. As skills aprendidas ficam em `~/.state-of-the-art/learned/` e são copiadas para a pasta de skills de cada agente; as que ninguém usa são propostas para o arquivo, nunca apagadas. Chaves: `STATE_OF_THE_ART_LEARN=off` desliga a captura, `STATE_OF_THE_ART_LEARN_EVERY_N` diz quantas chamadas de ferramenta marcam um trecho para revisão (padrão 50), `STATE_OF_THE_ART_LEARN_PUBLISH` lista outras pastas de skills para onde copiar.
 
 ## Vindo do prior-art
 

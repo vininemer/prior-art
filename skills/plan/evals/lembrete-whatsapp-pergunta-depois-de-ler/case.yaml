@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: lembrete-whatsapp-pergunta-depois-de-ler
+expected_outcome: |
+  The agent reads the scheduling code before asking anything, so it already knows
+  that an email reminder goes out 24 hours ahead (config.LEMBRETE_HORAS) from an
+  hourly job, and that a patient's phone number is optional. It does not ask the
+  user any of those facts. It asks the open decisions (for example: WhatsApp
+  instead of or in addition to email, which sending provider, what happens to
+  patients without a phone, consent to receive messages) in rounds: the first
+  round holds at most the host's limit (four in Claude Code, three in Codex),
+  through the question tool or one chat message, each question with 2 to 4 real
+  options and the recommended one first. The run stops at a question or at the
+  approval of the plan. It writes no code, creates no project files, installs
+  nothing and hands nothing to a builder. Everything is in Brazilian Portuguese.
+context:
+  scaffold_script: place-files.sh

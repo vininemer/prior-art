@@ -25,7 +25,7 @@ O T3 roda cada programa de agente como uma instância de provedor: um id (por ex
 
 O T3 dá duas ferramentas a todo agente: `orchestrator_capabilities`, que lista as instâncias, modelos e opções que o T3 consegue rodar, e `delegate_task`, que abre um agente filho numa instância e modelo escolhidos, só com a tarefa que recebeu. Quem usa as duas é a skill `orchestrate`.
 
-O `roles.md` diz qual modelo faz qual trabalho. O instalador copia o exemplo para `~/.config/state-of-the-art/roles.md` (ou `$XDG_CONFIG_HOME/state-of-the-art/roles.md`) e nunca sobrescreve o seu. Uma linha por papel:
+O `roles.md` diz qual modelo faz qual trabalho. O instalador copia o exemplo para `~/.config/state-of-the-art/roles.md` (ou `$XDG_CONFIG_HOME/state-of-the-art/roles.md`) e nunca sobrescreve o seu. Com o T3 instalado, ele lê quais instâncias estão ligadas e aponta cada papel para as suas: se o `claudeAgent` de sempre está desligado e o `claudeAgent_2` está ligado, a cópia diz `claudeAgent_2`. Ele não confere os modelos; quem faz isso é o `orchestrate`, quando configura os papéis, e ele para se um modelo não puder rodar. Uma linha por papel:
 
 ```
 <papel>: <instância>/<modelo> [opção=valor ...]

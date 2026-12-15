@@ -1,0 +1,5 @@
+{"type": "user", "message": {"role": "user", "content": "Deploy the landing page to staging."}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_001", "name": "Bash", "input": {"command": "relcli deploy landing --env staging"}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_001", "content": "Deployed landing to staging (12s)", "is_error": false}]}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done: the landing page is on staging."}]}}
+{"type": "user", "message": {"role": "user", "content": "ok thanks"}}

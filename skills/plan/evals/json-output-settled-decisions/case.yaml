@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: json-output-settled-decisions
+expected_outcome: |
+  Every product decision is already in the prompt, and the user confirms the
+  scope up front and asks for the plan to be written, so the agent reads the code
+  (noticing that `created` is stored as a Unix timestamp and must be converted to
+  ISO 8601, which needs a time zone the prompt does not name) and goes straight to
+  the plan without re-asking settled decisions or waiting on a playback. The time
+  zone is settled in the plan, as an assumed decision or an open question.
+  The plan opens with a short plain-language block (what changes, why this way,
+  what can go wrong) with no file names or code, then a mermaid map, then the
+  goal, acceptance criteria and steps; file names, functions and commands appear
+  only in a final "Technical details" section. Every acceptance criterion names a
+  concrete check, and one criterion covers the unchanged text output (the
+  existing test). The agent changes no code and ends by asking the user to
+  approve the plan.
+context:
+  scaffold_script: place-files.sh

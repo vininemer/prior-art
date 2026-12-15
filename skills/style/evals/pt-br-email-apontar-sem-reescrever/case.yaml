@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: pt-br-email-apontar-sem-reescrever
+expected_outcome: |
+  The reply, in Portuguese, lists what sounds artificial in email.md without
+  rewriting it and without touching the file. Each finding quotes the line and gives
+  the fix in a few words. It flags the gerundismo "vai estar sendo enviado", the
+  calqued opener "Espero que esta mensagem a encontre bem", the stock closer "Não
+  hesite em entrar em contato caso tenha quaisquer dúvidas adicionais", and other
+  tells such as "Vale destacar que", the triad "ágil, segura e personalizada" with
+  its em dash clause, "Não se trata apenas de... mas de..." and the Title Case
+  subject line. It leaves the quoted contract clause, the greeting and the sign-off
+  alone, and never says or guesses that the email was written by AI.
+context:
+  scaffold_script: place-files.sh

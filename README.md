@@ -120,6 +120,7 @@ The always-on rules live in `rules/`, one file each, and reach every agent from 
 | `context7` | Fetch current library docs through Context7 (text from Context7, MIT) |
 | `research-routing` | Pick one research tool per lookup: Context7, DeepWiki, Tavily or Exa |
 | `clear-plans` | Agree on the goal first; plain words in the user's language, a small map, technical details at the end |
+| `style` | The smallest complete change, replies a busy reader gets in one read, rewrites that keep every fact (from the `style` piece) |
 
 | Agent | Where the rules go |
 |---|---|
@@ -131,6 +132,10 @@ To change a rule, edit it in `rules/` and run `python install.py` again.
 
 ## Use
 
+Ask normally, in any language; each piece answers in yours. In Claude Code every piece also runs as `/state-of-the-art:<piece>`.
+
+### research
+
 Ask normally, for example: "I want a notification system with retries; see how others do it before we build". Or call `/state-of-the-art:research <topic>`. For deep mode, say "deep research".
 
 The answer comes in the chat. The working files (`brief.md`, `candidates.md`, `report.md`, `sources/` and `run.json`) stay outside the project, in `~/.state-of-the-art/runs/<project>/<slug>/` (or in the folder named by `STATE_OF_THE_ART_HOME`), so research leaves no files in your repository. To keep the research in the project, ask for it: the agent uses `--root .` and the files go to `research/<slug>/`.
@@ -138,6 +143,30 @@ The answer comes in the chat. The working files (`brief.md`, `candidates.md`, `r
 When the request names a tool and a place ("something like pstack, but inside T3"), the skill first looks for versions of that tool for that place (forks, ports, adaptations and the place's own equivalent) and only then for the general category.
 
 The skill answers in the language you write in.
+
+### plan
+
+"Let's plan the monthly report export", or "brainstorm how we could add reminders". It reads the code before asking, asks the open decisions in rounds through the agent's question tool (recommended option first), compares approaches and writes a plan that opens in plain words with a small map, gives every acceptance criterion its check and leaves technical details for the end. Nothing is built until you approve; approval is written in the plan as `status: approved`. Plans are kept outside the project, in `~/.state-of-the-art/plans/<project>/`, unless you ask for `docs/plans/`.
+
+### orchestrate
+
+"Split this across the models in roles.md", or any request with several steps. Each step goes to a fresh worker on the model [`roles.md`](skills/orchestrate/roles.md) names for that kind of work (feature, refactoring, bug-fix, perf-issue, judgment and prose, workers, reviewers), and the main agent checks every result itself. When the model a role names cannot run, it stops and asks instead of using another model. The reply ends with who did each step. "Set up roles.md" detects what your T3 can run and proposes the file.
+
+### review
+
+"Review my uncommitted changes", "review the last commit" or "review this plan". Fresh reviewers that start with no conversation history, at least one from another model family than the author (through the `reviewers` role), and every finding comes with a concrete failure case. The verdict is Ready, Ready with fixes, Not ready or BLOCKED; BLOCKED means no reviewer from another family could run. Records go to `~/.state-of-the-art/reviews/<project>/`.
+
+### style
+
+Always on, through the `style` rule: the smallest complete change, replies you understand in one read, rewrites that keep every fact. Ask "remove the AI voice from this text" to clean prose (or just point out problems, without rewriting). Levels: `lite`, `full` (default), `ultra`; "stop style" turns it off for the session.
+
+### loop
+
+"Take it all the way to a PR", or "keep going until it works". Plan, work, review and lesson, cycle after cycle (or one pass in `pr` mode). The Stop hook holds back "done" until a review and the project's own check passed on the same revision, at most 3 times; then it says the work is incomplete and what is missing. Merge, force-push and deleting data stay with you. Lessons go to `docs/learnings/` in their cheapest durable form, and a pending lesson never delays a delivery.
+
+### learn
+
+Learns from real sessions, tools included. Hooks in each agent note every tool call in one short, redacted line; nothing is learned in the background. Run "learn from the last sessions" (or `/state-of-the-art:learn`) and the agent reviews what was marked: a lesson is kept only with a quote from the session as evidence, a mistake that repeats the same way becomes a script or a hook suggestion, and a lesson about a tool becomes a `<tool>-learned` skill next to that tool's own, which is never rewritten. A learned change goes live only after it wins a with/without trial, a model from another family agrees, and you approve that exact change. Learned skills live in `~/.state-of-the-art/learned/` and are copied into each agent's skills folder; unused ones are proposed for the archive, never deleted. Switches: `STATE_OF_THE_ART_LEARN=off` stops capture, `STATE_OF_THE_ART_LEARN_EVERY_N` sets how many tool calls mark a stretch of work for review (default 50), `STATE_OF_THE_ART_LEARN_PUBLISH` lists other skills folders to copy into.
 
 ## Moving from prior-art
 

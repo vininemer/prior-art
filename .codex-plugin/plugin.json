@@ -1,7 +1,7 @@
 {
   "name": "state-of-the-art",
   "version": "0.0.1",
-  "description": "Your own agent toolkit on T3 Code, for Claude Code, Codex and Antigravity. Today it ships the research skill: how existing systems solve X, read for real, with mechanical checks for stopping, full reads, source independence and citations.",
+  "description": "Your own agent toolkit on T3 Code, for Claude Code, Codex and Antigravity: research, plan, orchestrate, review, style, loop and learn, each started from the open-source tool that did the job best, plus always-on rules and one installer.",
   "author": {
     "name": "vininemer",
     "url": "https://github.com/vininemer"
@@ -10,15 +10,17 @@
   "repository": "https://github.com/vininemer/state-of-the-art",
   "keywords": [
     "research",
-    "prior-art",
-    "build-vs-buy",
+    "planning",
+    "orchestration",
+    "code-review",
+    "agent-workflow",
     "t3-code"
   ],
   "skills": "./skills/",
-  "hooks": "./hooks/hooks.json",
+  "hooks": "./hooks/codex-hooks.json",
   "interface": {
     "displayName": "State of the Art",
-    "shortDescription": "Research how existing systems solve X before building",
+    "shortDescription": "Research, plan, orchestrate, review, style, loop and learn",
     "developerName": "vininemer",
     "category": "Productivity",
     "capabilities": [
@@ -27,7 +29,8 @@
     ],
     "defaultPrompt": [
       "How do existing systems solve this? Don't reinvent the wheel.",
-      "Is it worth switching from the tool I use to an alternative?"
+      "Let's plan this before building.",
+      "Take it all the way to a pull request."
     ]
   },
   "license": "MIT"

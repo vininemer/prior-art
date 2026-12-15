@@ -1,5 +1,5 @@
 {
-  "description": "State of the Art: one Stop hook for research and loop; it keeps the agent from declaring a run done before its checks pass. Silent when nothing is active in the project. `command` runs in bash (Claude Code everywhere, Codex on Unix); `commandWindows` runs in cmd (Codex on Windows).",
+  "description": "State of the Art for Claude Code: one Stop hook for research and loop, which keeps the agent from declaring a run done before its checks pass (silent when nothing is active in the project), and learn's capture of each tool call. `command` runs in bash (Claude Code everywhere, Codex on Unix); `commandWindows` runs in cmd (Codex on Windows). learn's capture runs in the background (`async`), never blocks and never holds back a stop.",
   "hooks": {
     "Stop": [
       {
@@ -9,6 +9,45 @@
             "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\"",
             "timeout": 30,
             "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook",
+            "timeout": 5,
+            "async": true,
+            "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook || python \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook",
+            "timeout": 5,
+            "async": true,
+            "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook || python \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook",
+            "timeout": 5,
+            "async": true,
+            "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook || python \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook"
           }
         ]
       }

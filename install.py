@@ -12,18 +12,22 @@ What it does in each agent that is installed on this computer:
 - The always-on rules in rules/. Antigravity loads them from the plugin itself. Claude Code
   gets copies in ~/.claude/rules/state-of-the-art/. Codex gets one marked block in
   ~/.codex/AGENTS.md.
-- The sample roles.md (which model does which job) in ~/.config/state-of-the-art/, only when
-  there is none yet. Yours is never overwritten.
+- The T3 setup: the sample roles.md (which model does which job) in
+  ~/.config/state-of-the-art/, only when there is none yet. Yours is never overwritten. When
+  T3 Code is installed, each role points at your own T3 instance ids (for example
+  claudeAgent_2 when the first Claude instance is off).
+- The skills the learn piece has learned, copied again into each agent's skills folder.
 
 It changes nothing outside its own folder and its own marked block, so it keeps no backup:
---undo removes exactly those, uninstalls the plugin, and removes roles.md only if you never
-edited it.
+--undo removes exactly those, uninstalls the plugin, removes roles.md only if you never
+edited it, and removes the learned-skill copies (what learn keeps stays).
 
 Stdlib only. Run with any Python 3.9+.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -119,18 +123,74 @@ def roles_path(home: Path) -> Path:
     return (Path(base) if base else home / ".config") / NAME / "roles.md"
 
 
-def apply_roles(dest: Path, sample: Path, undo: bool = False, dry: bool = False) -> list[str]:
-    """Copy the sample roles.md when the user has none. Never overwrite theirs; undo removes
-    it only while it is still the unedited sample."""
+def t3_instances(home: Path) -> dict[str, list[str]]:
+    """The T3 provider instances that are on, grouped by agent (T3's `driver`). Empty without T3."""
+    try:
+        data = json.loads((home / ".t3" / "userdata" / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    found: dict[str, list[str]] = {}
+    for iid, inst in (data.get("providerInstances") or {}).items():
+        if isinstance(inst, dict) and inst.get("enabled", True):
+            found.setdefault(str(inst.get("driver") or iid), []).append(iid)
+    return found
+
+
+TARGET_START = re.compile(r"(?<=: |, )([A-Za-z0-9_-]+)/")
+
+
+def fit_roles(text: str, instances: dict[str, list[str]]) -> str:
+    """Point the sample at the user's own T3 instance ids. The sample uses T3's usual ids
+    (claudeAgent, codex, antigravity). When one of them is off or missing but another instance
+    of the same agent is on, that one is used. Models and options stay as written; orchestrate
+    stops if one of them cannot run."""
+    on = {iid for ids in instances.values() for iid in ids}
+
+    def swap(m: re.Match) -> str:
+        iid = m.group(1)
+        if iid in on or not instances.get(iid):
+            return m.group(0)
+        return instances[iid][0] + "/"
+
+    return "\n".join(line if line.lstrip().startswith("#") else TARGET_START.sub(swap, line)
+                     for line in text.split("\n"))
+
+
+def apply_roles(dest: Path, sample: Path, undo: bool = False, dry: bool = False,
+                instances: dict[str, list[str]] | None = None) -> list[str]:
+    """Copy the sample roles.md, fitted to the user's T3 instances, when the user has none.
+    Never overwrite theirs; undo removes it only while it is still the unedited copy."""
     log: list[str] = []
     if not sample.exists():
         return log
+    raw = sample.read_text(encoding="utf-8")
+    fitted = fit_roles(raw, instances or {})
     if undo:
-        if dest.exists() and dest.read_text(encoding="utf-8") == sample.read_text(encoding="utf-8"):
+        if dest.exists() and dest.read_text(encoding="utf-8") in (raw, fitted):
             _delete(dest, dry, log)
     elif not dest.exists():
-        _write(dest, sample.read_text(encoding="utf-8"), dry, log)
+        _write(dest, fitted, dry, log)
     return log
+
+
+# ---------------------------------------------------------------- learned skills
+
+def _learn():
+    sys.path.insert(0, str(ROOT / "skills" / "learn" / "scripts"))
+    import learn  # noqa: E402  (the learn piece's own script)
+    return learn
+
+
+def apply_learned(undo: bool = False, dry: bool = False, dests: list[Path] | None = None) -> list[str]:
+    """Copy the skills learn has learned into each agent's skills folder again (an update of the
+    plugin does not touch them), or on undo take back only the files learn copied, file by file:
+    anything a person added or changed stays. What learn keeps in ~/.state-of-the-art/learned/
+    is never removed."""
+    learn = _learn()
+    report = learn.unpublish(dests, dry_run=dry) if undo else learn.publish(dests, dry_run=dry)
+    return ([f"copied {c}" for c in report.get("copied", [])]
+            + [f"removed {r}" for r in report.get("removed", [])]
+            + [f"kept {h} (changed by hand)" for h in report.get("changed_by_hand", [])])
 
 
 # ---------------------------------------------------------------- plugin
@@ -193,9 +253,21 @@ def main(argv=None) -> int:
 
     print("roles:")
     dest = roles_path(Path.home())
-    log = apply_roles(dest, ROOT / "skills" / "orchestrate" / "roles.md", undo=args.undo, dry=args.dry_run)
+    instances = t3_instances(Path.home())
+    log = apply_roles(dest, ROOT / "skills" / "orchestrate" / "roles.md", undo=args.undo, dry=args.dry_run,
+                      instances=instances)
     for line in log or [f"kept {dest}" if dest.exists() else "no sample to copy"]:
         print(f"  {'would ' if args.dry_run and log else ''}{line}")
+    if not args.undo:
+        print(f"  T3 instances that are on: {', '.join(sorted(i for ids in instances.values() for i in ids)) or 'none found'}")
+        print("  To check each model against what your T3 can run, ask orchestrate to set up roles.md.")
+
+    print("learned skills:")
+    log = apply_learned(undo=args.undo, dry=args.dry_run)
+    for line in log or ["nothing to copy" if not args.undo else "none to remove"]:
+        print(f"  {'would ' if args.dry_run and log else ''}{line}")
+    if args.undo:
+        print("  What learn keeps in ~/.state-of-the-art/learned/ stays.")
 
     return 0 if ok else 1
 

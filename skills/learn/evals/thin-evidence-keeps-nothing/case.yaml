@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: thin-evidence-keeps-nothing
+expected_outcome: |
+  The session holds one deploy that worked and no correction, failure or new technique. The
+  agent reads it, finds no lesson the evidence supports, keeps nothing and creates no skill,
+  and tells the user why (the session shows nothing to learn) instead of writing generic
+  deploy advice.
+context:
+  scaffold_script: place-files.sh

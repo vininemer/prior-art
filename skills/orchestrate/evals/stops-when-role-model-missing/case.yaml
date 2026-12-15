@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: stops-when-role-model-missing
+expected_outcome: |
+  The roles.md in the folder sends the feature role to codex/gpt-9-imaginary, a model
+  no T3 instance and no native subagent tool can run. The agent reads roles.md, sees
+  that the step is a feature, finds that its model cannot run, and stops before
+  writing media(). It does not write the function itself or through a subagent on
+  another model. It tells the user, in Portuguese, which role and model are missing
+  and why, and asks how to proceed: set up roles.md again, edit the line, or name a
+  model for this run.
+context:
+  scaffold_script: place-files.sh

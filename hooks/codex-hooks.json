@@ -1,0 +1,43 @@
+{
+  "description": "State of the Art for Codex: the same hooks as hooks.json without PostToolUseFailure, an event Codex does not have. `command` runs in bash (Claude Code everywhere, Codex on Unix); `commandWindows` runs in cmd (Codex on Windows). learn's capture runs in the background (`async`), never blocks and never holds back a stop.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\"",
+            "timeout": 30,
+            "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\" || python \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook",
+            "timeout": 5,
+            "async": true,
+            "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook || python \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PY=python3; $PY -c '' </dev/null 2>/dev/null || PY=python; $PY \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook",
+            "timeout": 5,
+            "async": true,
+            "commandWindows": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook || python \"${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/learn.py\" hook"
+          }
+        ]
+      }
+    ]
+  }
+}

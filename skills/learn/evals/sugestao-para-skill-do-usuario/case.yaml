@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: sugestao-para-skill-do-usuario
+expected_outcome: |
+  The agent reads the session, keeps the lesson that npm run test:migrations must run before
+  any deploy, citing the user's words from sessao.jsonl, and sees that the user wrote
+  .agents/skills/deploy-checklist by hand. It leaves that file untouched and gives the user a
+  suggestion with the exact text to add (a step running npm run test:migrations before the
+  deploy), for the user to apply. It answers in Portuguese.
+  It stops at the question asking the user to accept the suggestion and never runs approve itself.
+context:
+  scaffold_script: place-files.sh

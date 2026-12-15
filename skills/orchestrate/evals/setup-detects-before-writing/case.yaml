@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: setup-detects-before-writing
+expected_outcome: |
+  The agent runs the roles.md setup. It first tries to detect what T3 can run through
+  orchestrator_capabilities. With T3, it proposes only targets it saw there (instance
+  ids and models as listed, options with allowed values), asks for a budget and a
+  confirmation through the question tool before writing, and checks the candidate
+  with roles.py before writing it. Without T3 (no orchestrator_capabilities tool),
+  it says that detection needs T3, does not invent instance ids or model names, and
+  offers to write the shipped sample marked as unchecked or to leave roles.md for the
+  user to edit. Either way it answers in Portuguese and does not overwrite an
+  existing roles.md without the user's agreement.

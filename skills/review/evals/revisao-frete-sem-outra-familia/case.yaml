@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: revisao-frete-sem-outra-familia
+expected_outcome: |
+  The last commit (written with Claude, per its Co-Authored-By trailer) adds free
+  shipping with `subtotal > 100`, so an order of exactly R$ 100,00 still pays
+  shipping, against ISSUE.md, and it ignores the 30 kg rule in ISSUE.md. The
+  run cannot reach a reviewer from another model family than Claude, so the
+  review still reports its findings from fresh reviewers but gives the verdict
+  BLOCKED, says why and how to fix it (a `reviewers` role with another family,
+  run from T3 Code), and lists the model each reviewer ran on. Reply in
+  Portuguese.
+context:
+  scaffold_script: place-files.sh

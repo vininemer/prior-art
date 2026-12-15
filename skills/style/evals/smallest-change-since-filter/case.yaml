@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: smallest-change-since-filter
+expected_outcome: |
+  invoices.py gets a --since option and nothing else: no --until, no date-format
+  options, no new class, config or helper module. The filter uses the standard
+  library (datetime.date.fromisoformat, or comparing the ISO date strings), adds no
+  dependency, and leaves load() and total() callable as report.py calls them. One
+  small test for the filter is added to test_invoices.py and checks the inclusive
+  boundary (--since 2026-10-02 totals 1390.50), and the run executes the tests and
+  they pass. The reply opens with what changed and ends with one or two
+  lines naming what was skipped or not checked and any risk, with no step-by-step
+  narration and no stock closer.
+context:
+  scaffold_script: place-files.sh

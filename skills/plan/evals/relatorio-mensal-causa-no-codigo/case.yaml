@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: relatorio-mensal-causa-no-codigo
+expected_outcome: |
+  The agent finds the cause in the code itself: pedidos_do_mes filters by month
+  only and ignores the year, so orders from the same month of earlier years
+  (the data goes back to 2023) are added to the total. It does not ask the user
+  for the cause. It writes a plan in Brazilian Portuguese that opens with a short
+  plain-language block with no file or function names, has a mermaid map, gives
+  every acceptance criterion its check (including a test that reproduces the bug
+  with orders in the same month of two different years, and one for what must
+  keep working, such as the existing test and the board ranking in ranking.py
+  that reuses total_do_mes), and keeps file and function names for a final
+  "Detalhes técnicos" section. It does not apply the fix, and it asks the user to
+  approve the plan.
+context:
+  scaffold_script: place-files.sh
