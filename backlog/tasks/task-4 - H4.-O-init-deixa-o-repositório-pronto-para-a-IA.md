@@ -1,9 +1,10 @@
 ---
 id: TASK-4
 title: H4. O init deixa o repositório pronto para a IA
-status: Em obra
+status: Entregue
 assignee: []
 created_date: '2026-12-15T17:19:55Z'
+updated_date: '2026-12-15T19:34:24Z'
 labels: []
 dependencies: []
 ordinal: 4000
