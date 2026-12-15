@@ -96,7 +96,7 @@ Na primeira sessão, o Codex pede para você aprovar o hook de Stop do plugin.
 git clone https://github.com/vininemer/state-of-the-art.git
 agy plugin install ./state-of-the-art
 ```
-Para atualizar: `git pull` e rode o `agy plugin install` de novo.
+Para atualizar: `git pull` e rode o `agy plugin install` de novo. Dentro do T3, o Antigravity roda com uma pasta de configuração própria, que não vê essa instalação; o `python install.py` copia o plugin para lá também (veja [T3 Code](docs/t3-code.pt-BR.md#instâncias-de-agente)).
 
 **Outros agentes:** copie `skills/research/` para a pasta de skills do agente (por exemplo `~/.agents/skills/`). Sem hook, quem cobra o fechamento é o `pa.py finish` descrito na skill.
 

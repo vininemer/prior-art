@@ -21,6 +21,8 @@ flowchart LR
 
 T3 runs each agent program as a provider instance: an id (for example `claudeAgent`, `codex`, `antigravity`), the program behind it, and its settings. Any agent that speaks the Agent Client Protocol (ACP) can be one too. State of the Art needs nothing in these settings: the plugin is installed into each program by `python install.py`, so T3 launches them as they are.
 
+Antigravity is the exception to "as they are": T3 starts it with a settings folder of its own (`agy acp --gemini-dir ~/.t3/userdata/providers/antigravity/<id>`). T3 links your skills folders into it and copies `AGENTS.md`, `GEMINI.md`, `skills.json` and `mcp_config.json` from `~/.gemini`, but plugins are not shared. So `install.py` also copies the plugin Antigravity installed into that folder's `config/plugins/`, and `--undo` removes that copy. A plugin you install by hand in Antigravity does not reach T3 either; it has to be copied the same way.
+
 ## Sending work to a model: `delegate_task` and `roles.md`
 
 T3 gives every agent two tools: `orchestrator_capabilities`, which lists the instances, models and options T3 can run, and `delegate_task`, which starts a child agent on a chosen instance and model with only the task it is given. The `orchestrate` skill is what uses them.
@@ -46,7 +48,14 @@ T3's MCP gateway gives the same MCP servers to every agent it runs (Settings, or
 
 - servers that another tool installs and manages per agent (memory servers, model managers), because that tool rewrites them;
 - servers whose launch command names the agent they serve;
-- servers that ship inside an agent program for its own use (Codex's built-in app and computer-use servers).
+- servers that ship inside an agent program for its own use (Codex's built-in app and computer-use servers);
+- connectors that come with an account, such as the claude.ai connectors in Claude Code, which the account manages;
+- servers that come inside a vendor's plugin (Antigravity's Context7, Tavily, Supabase, Cloudflare, Vercel and Mobbin plugins), which the plugin installs and updates;
+- servers one project sets for itself in its own config.
+
+Before moving servers, keep a copy of each agent's config: the move on the author's machine kept one in `~/.state-of-the-art/mcp-record/`.
+
+Do not keep a second copy of a gateway server under the same name in an agent's own config. In Antigravity under T3 the agent's copy wins, and it fails when its sign-in lives outside the folder T3 runs Antigravity with (this happened with graphify). Servers that start through `npx` (graphify, rea) take a few seconds, so Antigravity may leave them out of the server list it shows at the start of a session; they still answer when called.
 
 Agent programs started outside T3 do not get the gateway's servers. If you use an agent alone, configure the servers you need in it as well.
 
@@ -77,6 +86,6 @@ T3 workflows (`~/.t3/workflows/*.ts`) are durable multi-step automations: thread
 ## Setting it up
 
 1. Install T3 Code and add an instance for each agent program you use.
-2. `python install.py` from this repository: the plugin and the rules in each agent, and `roles.md` if you have none.
+2. `python install.py` from this repository: the plugin and the rules in each agent (including the folder T3 runs Antigravity with), and `roles.md` if you have none. Run it once after T3 has started Antigravity, so that folder exists.
 3. Turn on the MCP gateway in T3 and add your servers there once. Remove the copies from each agent's own config, except the ones listed above.
 4. Ask `orchestrate` to set up roles, or edit `~/.config/state-of-the-art/roles.md` by hand.

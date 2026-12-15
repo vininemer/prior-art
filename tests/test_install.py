@@ -201,5 +201,38 @@ class Learned(unittest.TestCase):
         self.assertFalse((self.dest / "git-learned").exists())
 
 
+class AntigravityInsideT3(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.src = self.home / ".gemini" / "config" / "plugins" / install.NAME
+        (self.src / "skills" / "review").mkdir(parents=True)
+        (self.src / "skills" / "review" / "SKILL.md").write_text("review\n", encoding="utf-8")
+        (self.src / "__pycache__").mkdir()
+        (self.src / "__pycache__" / "x.pyc").write_bytes(b"\0")
+        self.cfg = self.home / ".t3" / "userdata" / "providers" / "antigravity" / "abc" / "config"
+        (self.cfg / "plugins" / "someone-elses").mkdir(parents=True)
+        self.dest = self.cfg / "plugins" / install.NAME
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_copies_the_plugin_then_stays_quiet_then_undo_removes_only_ours(self):
+        self.assertEqual(install.apply_t3_antigravity(self.home, dry=True), [f"copy {self.dest}"])
+        self.assertFalse(self.dest.exists())
+        install.apply_t3_antigravity(self.home)
+        self.assertEqual((self.dest / "skills" / "review" / "SKILL.md").read_text(encoding="utf-8"), "review\n")
+        self.assertFalse((self.dest / "__pycache__").exists())
+        self.assertEqual(install.apply_t3_antigravity(self.home), [])
+        (self.src / "skills" / "review" / "SKILL.md").write_text("review v2\n", encoding="utf-8")
+        self.assertEqual(install.apply_t3_antigravity(self.home), [f"update {self.dest}"])
+        install.apply_t3_antigravity(self.home, undo=True)
+        self.assertFalse(self.dest.exists())
+        self.assertTrue((self.cfg / "plugins" / "someone-elses").is_dir())
+
+    def test_without_t3_nothing_happens(self):
+        self.assertEqual(install.apply_t3_antigravity(Path(self.tmp.name) / "nobody"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

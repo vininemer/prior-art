@@ -8,7 +8,8 @@
 What it does in each agent that is installed on this computer:
 
 - The plugin, from this folder, through the agent's own command line. An agent whose
-  command is not on the PATH is skipped.
+  command is not on the PATH is skipped. T3 runs Antigravity with its own settings folder,
+  which does not share plugins, so the plugin is also copied into that folder.
 - The always-on rules in rules/. Antigravity loads them from the plugin itself. Claude Code
   gets copies in ~/.claude/rules/state-of-the-art/. Codex gets one marked block in
   ~/.codex/AGENTS.md.
@@ -212,6 +213,46 @@ def plugin_commands(undo: bool) -> list[list[str]]:
     return cmds
 
 
+SKIP = ("__pycache__", ".git")
+
+
+def _files(d: Path) -> list[str]:
+    return sorted(p.relative_to(d).as_posix() for p in d.rglob("*")
+                  if p.is_file() and not set(p.relative_to(d).parts) & set(SKIP))
+
+
+def t3_antigravity_folders(home: Path) -> list[Path]:
+    """The folders T3 runs Antigravity with (`agy acp --gemini-dir <folder>`), one per T3 profile.
+    T3 shares the skills folders and a few files from ~/.gemini with them, but not the plugins."""
+    base = home / ".t3" / "userdata" / "providers" / "antigravity"
+    return sorted(p for p in base.glob("*/config") if p.is_dir())
+
+
+def apply_t3_antigravity(home: Path, undo: bool = False, dry: bool = False) -> list[str]:
+    """Copy the plugin Antigravity installed (~/.gemini/config/plugins/state-of-the-art) into each
+    folder T3 runs Antigravity with, so it loads there too; undo removes those copies."""
+    import filecmp
+    log: list[str] = []
+    src = home / ".gemini" / "config" / "plugins" / NAME
+    for cfg in t3_antigravity_folders(home):
+        dest = cfg / "plugins" / NAME
+        if undo:
+            _delete(dest, dry, log)
+            continue
+        if not src.is_dir():
+            continue
+        names = _files(src)
+        if dest.is_dir() and names == _files(dest) and all(
+                filecmp.cmp(src / n, dest / n, shallow=False) for n in names):
+            continue
+        log.append(f"{'update' if dest.exists() else 'copy'} {dest}")
+        if not dry:
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(src, dest, ignore=shutil.ignore_patterns(*SKIP))
+    return log
+
+
 def run(cmd: list[str]) -> bool:
     exe = shutil.which(cmd[0]) or cmd[0]
     p = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -243,6 +284,15 @@ def main(argv=None) -> int:
             print(f"  would run: {' '.join(cmd)}")
         elif not run(cmd) and not args.undo:  # undo goes on past what was never installed
             ok = False
+
+    folders = t3_antigravity_folders(Path.home())
+    if folders:
+        print("Antigravity inside T3:")
+        log = apply_t3_antigravity(Path.home(), undo=args.undo, dry=args.dry_run)
+        for line in log or ["already up to date"]:
+            print(f"  {'would ' if args.dry_run and log else ''}{line}")
+        if not args.undo and not (Path.home() / ".gemini" / "config" / "plugins" / NAME).is_dir():
+            print("  Antigravity's own copy of the plugin is not there yet; run this again after it installs.")
 
     print("rules:")
     log = apply_rules(Path.home(), rule_files, undo=args.undo, dry=args.dry_run)
