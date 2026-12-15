@@ -55,7 +55,7 @@ Por isso o rigor fica em `scripts/pa.py`, e não no prompt.
 | `check` | Confere se cada item de *Findings* tem `[S<n>]` ou `[inference]`, se toda citação existe e foi lida por inteiro, se cada trecho entre aspas está na página citada e se "consenso" tem pelo menos 2 fontes independentes. Números que não aparecem na fonte viram aviso |
 | `gate` / `finish` | Confere entregas, mínimos de leitura e fontes independentes, as 5 frentes de busca, se toda solução encontrada aparece em `candidates.md` (mesmo que descartada) e as seções de contra-evidência e decisão |
 | `stats` | Métricas da pesquisa, usadas nas avaliações |
-| `hook` | Hook de Stop. Fica em silêncio se não houver pesquisa ativa. Se houver, bloqueia o "pronto" até o gate passar, no máximo 3 vezes, e depois manda o agente declarar a pesquisa **incompleta** |
+| `hook` | Hook de Stop. Fica em silêncio se não houver pesquisa ativa, ou se a pesquisa ativa for de outra sessão. Senão, bloqueia o "pronto" até o gate passar, no máximo 3 vezes, e depois manda o agente declarar a pesquisa **incompleta** |
 
 Só usa a biblioteca padrão do Python 3.9+. Só `search`, `similar`, `variants` e `read` acessam a rede: o Exa, a API do GitHub (pelo `gh` quando instalado) e a API pública do Hacker News. A chave do Exa vem da variável `EXA_API_KEY` e nunca é gravada pelo script.
 

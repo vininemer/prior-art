@@ -1,6 +1,6 @@
 # Research
 
-Read this at step 6, before gathering anything beyond the step 2 look-around. Research is for decisions: if a finding would change nothing in the plan, it is not worth gathering.
+Read this at step 5, before gathering anything beyond the step 2 look-around. Research is for decisions: if a finding would change nothing in the plan, it is not worth gathering.
 
 ## Inside the project
 

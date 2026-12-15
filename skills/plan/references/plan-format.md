@@ -1,6 +1,6 @@
 # Plan format
 
-Read this at step 8, before writing. It says what the plan contains and in what order. A great plan lets three readers act: the **builder** (an agent or a person) starts from the decisions everything rests on and clear step boundaries; the **reviewer** sees those decisions and the scope in one pass; the **future reader** can trace why the work was done and what shaped it. A section belongs only when it serves one of them.
+Read this at step 6, before writing. It says what the plan contains and in what order. A great plan lets three readers act: the **builder** (an agent or a person) starts from the decisions everything rests on and clear step boundaries; the **reviewer** sees those decisions and the scope in one pass; the **future reader** can trace why the work was done and what shaped it. A section belongs only when it serves one of them.
 
 ## Order: plain words first, technical details last
 
