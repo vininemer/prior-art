@@ -1,9 +1,10 @@
 ---
 id: TASK-7
 title: H7. Memória pessoal no Engram
-status: Em obra
+status: Entregue
 assignee: []
 created_date: '2026-12-15T17:20:00Z'
+updated_date: '2026-12-15T19:34:30Z'
 labels: []
 dependencies: []
 ordinal: 7000
