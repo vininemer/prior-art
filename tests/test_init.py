@@ -73,6 +73,15 @@ class Readiness(Base):
         self.assertIn("tests-run", res["failing"])
         self.assertIn("exited 3", [c for c in res["checks"] if c["id"] == "tests-run"][0]["detail"])
 
+    def test_a_command_that_hangs_fails_with_a_reason(self):
+        from unittest import mock
+        self.ready_repo()
+        self.write("AGENTS.md", f"- Build: none (nothing)\n- Test: `\"{sys.executable}\" -c \"import time; time.sleep(5)\"`\n")
+        with mock.patch.object(init, "RUN_TIMEOUT", 1):
+            res = init.readiness(self.root, run=True)
+        self.assertIn("tests-run", res["failing"])
+        self.assertIn("did not finish", [c for c in res["checks"] if c["id"] == "tests-run"][0]["detail"])
+
     def test_build_none_with_a_quoted_reason_runs_nothing(self):
         self.ready_repo()
         self.write("AGENTS.md", f"- Build: none (pure Python, see `pyproject.toml`)\n- Test: `\"{sys.executable}\" -c \"print(1)\"`\n")

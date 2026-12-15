@@ -288,6 +288,16 @@ class Tools(unittest.TestCase):
             install.main(["--dry-run"])
         self.assertIn("would run: npm i -g backlog.md", out.getvalue())
 
+    def test_a_setup_that_hangs_is_an_error_not_a_crash(self):
+        import subprocess
+        from unittest import mock
+
+        def hang(*a, **kw):
+            assert kw.get("stdin") is subprocess.DEVNULL  # a question gets "no", never a hidden wait
+            raise subprocess.TimeoutExpired(a[0], kw.get("timeout"))
+        with mock.patch.object(install.subprocess, "run", hang):
+            self.assertFalse(install.run(["engram", "setup", "claude-code"]))
+
     def test_no_cloud_command(self):
         cmds, _ = self.commands({"npm", "go", "claude", "codex", "agy"})
         self.assertFalse(any("cloud" in part for c in cmds for part in c))
