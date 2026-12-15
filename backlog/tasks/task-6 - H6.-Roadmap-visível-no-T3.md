@@ -1,9 +1,10 @@
 ---
 id: TASK-6
 title: H6. Roadmap visível no T3
-status: Em obra
+status: Entregue
 assignee: []
 created_date: '2026-12-15T17:19:59Z'
+updated_date: '2026-12-15T19:34:29Z'
 labels: []
 dependencies: []
 ordinal: 6000
